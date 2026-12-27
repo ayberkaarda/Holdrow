@@ -92,9 +92,19 @@ class CatalogTest {
                     .as(code)
                     .isEqualTo(code);
         });
-        Map<String, Object> event = Api.event(venue);
-        event.put("startsAt", "+99999-01-01T00:00:00Z");
-        assertThat(organizer.post("/v1/events", event).problem(422)).isEqualTo("invalid_times");
+        for (Map<String, String> times : List.of(
+                Map.of("startsAt", "+99999-01-01T00:00:00Z"),
+                Map.of("doorsAt", "-5000-01-01T00:00:00Z"),
+                Map.of(
+                        "saleOpensAt",
+                        "2027-01-01T00:00:00.000000100Z",
+                        "saleClosesAt",
+                        "2027-01-01T00:00:00.000000900Z"))) {
+            Map<String, Object> event = Api.event(venue);
+            event.putAll(times);
+            assertThat(organizer.post("/v1/events", event).problem(422)).isEqualTo("invalid_times");
+        }
+        assertThat(api.customer().hold(venue, "x".repeat(70_000)).problem(413)).isEqualTo("body_too_large");
         assertThat(api.anybody().get("/v1/events/" + UUID.randomUUID()).problem(404))
                 .isEqualTo("not_found");
         api.anybody().get("/v1/events/" + UUID.randomUUID() + "/seats").expect(404);

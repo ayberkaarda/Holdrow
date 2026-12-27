@@ -21,7 +21,7 @@ record CreateEventRequest(
         @NotNull Instant saleOpensAt,
         @NotNull Instant saleClosesAt,
         @Min(1) @Max(20) int seatsPerCustomer,
-        @Min(1) @Max(3600) int holdSeconds,
+        @Min(30) @Max(3600) int holdSeconds,
         @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
         @NotEmpty @Size(max = 50) List<@NotNull @Valid NewCategory> categories) {
 

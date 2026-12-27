@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -151,13 +153,15 @@ public class Catalog {
     }
 
     private static void requireOrder(CreateEventRequest request) {
-        if (request.saleOpensAt().isBefore(EARLIEST) || request.startsAt().isAfter(LATEST)) {
+        if (Stream.of(request.doorsAt(), request.startsAt(), request.saleOpensAt(), request.saleClosesAt())
+                .anyMatch(time -> time.isBefore(EARLIEST) || time.isAfter(LATEST))) {
             throw refused("invalid_times", "All times must be between the years 2000 and 2200.");
         }
         if (request.doorsAt().isAfter(request.startsAt())) {
             throw refused("invalid_times", "The doors must open before the event starts.");
         }
-        if (!request.saleOpensAt().isBefore(request.saleClosesAt())
+        // As the database will see them, which knows microseconds.
+        if (!time(request.saleOpensAt()).isBefore(time(request.saleClosesAt()))
                 || request.saleClosesAt().isAfter(request.startsAt())) {
             throw refused("invalid_times", "The sale must open before it closes, and close before the event starts.");
         }
@@ -255,6 +259,6 @@ public class Catalog {
     }
 
     private static OffsetDateTime time(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
+        return instant.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
     }
 }
