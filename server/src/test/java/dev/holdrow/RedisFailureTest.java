@@ -92,15 +92,18 @@ class RedisFailureTest {
         String redis = Infrastructure.Redis.CONTAINER.getContainerId();
         docker.pauseContainerCmd(redis).exec();
         try {
-            anna.delete("/v1/holds/" + hold).expect(204);
             for (int i = 3; i <= 10; i++) {
                 Client other = api.customer();
                 String soon = other.hold(event, "A" + i).expect(201).text("id");
                 other.delete("/v1/holds/" + soon).expect(204);
             }
+            // By now the service does not even try to tell Redis.
+            anna.delete("/v1/holds/" + hold).expect(204);
         } finally {
             docker.unpauseContainerCmd(redis).exec();
         }
+        // Before that nobody asks Redis, so nobody would be refused.
+        awaitClaims();
         for (int i = 1; i <= 10; i++) {
             String seat = "A" + i;
             Client ben = api.customer();
