@@ -145,6 +145,11 @@ public class Api {
         return onSale(rows, Map.of());
     }
 
+    /** From the payment provider. */
+    public Response callback(String body, String signature) {
+        return anybody().send(HttpMethod.POST, "/v1/payment-callbacks", body, Map.of("Holdrow-Signature", signature));
+    }
+
     public final class Client {
 
         private final String token;
@@ -158,7 +163,12 @@ public class Api {
         }
 
         public Response send(HttpMethod method, String path, Object body) {
+            return send(method, path, body, Map.of());
+        }
+
+        Response send(HttpMethod method, String path, Object body, Map<String, String> headers) {
             MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, URI.create(path));
+            headers.forEach(request::header);
             if (!token.isEmpty()) {
                 request.header("Authorization", "Bearer " + token);
             }
@@ -185,6 +195,10 @@ public class Api {
 
         public Response delete(String path) {
             return send(HttpMethod.DELETE, path, null);
+        }
+
+        public Response pay(String hold, String method) {
+            return post("/v1/holds/" + hold + "/purchase", Map.of("paymentMethod", method));
         }
 
         public Response hold(String event, String... seats) {

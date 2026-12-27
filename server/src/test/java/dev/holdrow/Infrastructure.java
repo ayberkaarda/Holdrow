@@ -87,7 +87,10 @@ public class Infrastructure {
                         set session_replication_role = replica;
                         update seat_hold set created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'
                          where id = '%1$s';
-                        update event_seat set held_until = now() - interval '1 second' where hold_id = '%1$s'
+                        update purchase set pay_by = now() - interval '1 second',
+                               next_attempt_at = least(next_attempt_at, now()) where hold_id = '%1$s' and state = 'PAYING';
+                        update event_seat set held_until = now() - interval '1 second'
+                         where hold_id = '%1$s' and state = 'HELD'
                         """.formatted(hold)).update();
     }
 
@@ -99,6 +102,13 @@ public class Infrastructure {
             registry.add("spring.datasource.password", () -> "app");
             registry.add("holdrow.identity.keys", TestIssuer::keys);
             registry.add("holdrow.identity.issuer", () -> TestIssuer.ISSUER);
+            registry.add("holdrow.payments.url", FakeProvider::url);
+            registry.add("holdrow.payments.secret", () -> FakeProvider.SECRET);
+            registry.add("holdrow.payments.timeout", () -> "1s");
+            registry.add("holdrow.checkout.interval", () -> "100ms");
+            registry.add("holdrow.checkout.lease", () -> "3s");
+            registry.add("holdrow.checkout.first-retry", () -> "50ms");
+            registry.add("holdrow.checkout.longest-retry", () -> "400ms");
             // Tests decide themselves when this runs.
             registry.add("holdrow.holds.expiry-interval", () -> "1d");
         };
