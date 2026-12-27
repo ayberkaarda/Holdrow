@@ -3,7 +3,7 @@ name: Strategies
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["load/**", "server/src/main/java/dev/holdrow/holds/**"]
+    paths: ["load/**"]
 permissions:
   contents: read
 concurrency:
