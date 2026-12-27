@@ -45,6 +45,11 @@ class IdentityProviderTest {
         assertThat(mvc.post()
                         .uri("/tokens")
                         .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"subject\":\"ben\"}"))
+                .hasStatus(200);
+        assertThat(mvc.post()
+                        .uri("/tokens")
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"subject\":\"\"}"))
                 .hasStatus(400);
     }
