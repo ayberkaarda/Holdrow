@@ -20,6 +20,16 @@ services:
       timeout: 3s
       retries: 30
 
+  # Keeps nothing that would be missed. Only used if HOLDROW_HOLD_STRATEGY is redis.
+  redis:
+    image: redis:8.6.10-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # One broker for demos. Not published on the host.
   kafka:
     image: apache/kafka:4.4.0
@@ -101,6 +111,8 @@ services:
       HOLDROW_JWKS: http://sandbox:8070/jwks
       HOLDROW_PAYMENTS: http://sandbox:8070
       HOLDROW_KAFKA: kafka:9092
+      HOLDROW_REDIS: redis://redis:6379
+      HOLDROW_HOLD_STRATEGY: ${HOLDROW_HOLD_STRATEGY:-pessimistic}
       HOLDROW_PAYMENTS_SECRET: ${HOLDROW_PAYMENTS_SECRET:-payments-change-me-0123456789abcdef}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
@@ -110,6 +122,8 @@ services:
         condition: service_completed_successfully
       topics:
         condition: service_completed_successfully
+      redis:
+        condition: service_started
       sandbox:
         condition: service_healthy
     healthcheck:

@@ -2,6 +2,7 @@ package dev.holdrow.holds;
 
 import dev.holdrow.holds.Hold.State;
 import dev.holdrow.web.ApiException;
+import java.util.List;
 import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -10,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** What a purchase does with the seats of a hold, always as a part of its own transaction. */
 @Component
@@ -18,10 +21,12 @@ public class HeldSeats {
 
     private final HoldStore holds;
     private final SeatStock stock;
+    private final HoldStrategy strategy;
 
-    HeldSeats(HoldStore holds, SeatStock stock) {
+    HeldSeats(HoldStore holds, SeatStock stock, HoldStrategy strategy) {
         this.holds = holds;
         this.stock = stock;
+        this.strategy = strategy;
     }
 
     /** Waits for others who change this hold of the customer. */
@@ -64,5 +69,13 @@ public class HeldSeats {
     /** Makes sold seats available again. Their tickets must not be valid any more. */
     public void giveBack(UUID hold) {
         stock.giveBack(hold);
+        UUID event = holds.event(hold);
+        List<String> seats = holds.seats(hold);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                strategy.givenBack(event, seats);
+            }
+        });
     }
 }

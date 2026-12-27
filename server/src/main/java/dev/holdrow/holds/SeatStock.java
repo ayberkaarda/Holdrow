@@ -5,8 +5,11 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.dao.IncorrectUpdateSemanticsDataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -24,9 +27,11 @@ class SeatStock {
             "(state = 'AVAILABLE' or (state = 'HELD' and held_until <= clock_timestamp()))";
 
     private final JdbcClient jdbc;
+    private final JdbcTemplate batches;
 
-    SeatStock(JdbcClient jdbc) {
+    SeatStock(JdbcClient jdbc, JdbcTemplate batches) {
         this.jdbc = jdbc;
+        this.batches = batches;
     }
 
     /** The names that are not on sale for the event. */
@@ -40,6 +45,38 @@ class SeatStock {
                 .param("seats", array(seats))
                 .query(String.class)
                 .list();
+    }
+
+    /** What somebody has at this moment. Waits for nobody. */
+    SortedSet<String> taken(UUID event, Collection<String> seats) {
+        return new TreeSet<>(jdbc.sql("""
+                        select seat_id from event_seat
+                         where event_id = :event and seat_id = any(cast(:seats as text[])) and not\s""" + IS_FREE)
+                .param("event", event)
+                .param("seats", array(seats))
+                .query(String.class)
+                .list());
+    }
+
+    /**
+     * Gives those of the seats to a hold that are free, and returns the others. One statement for each seat, because one
+     * for all of them would lock them in any order.
+     */
+    SortedSet<String> holdIfFree(UUID event, UUID hold, SortedSet<String> seats, Instant until) {
+        List<String> names = List.copyOf(seats);
+        int[] changed = batches.batchUpdate(
+                "update event_seat set state = 'HELD', hold_id = ?, held_until = ?"
+                        + " where event_id = ? and seat_id = ? and " + IS_FREE,
+                names.stream()
+                        .map(seat -> new Object[] {hold, until.atOffset(ZoneOffset.UTC), event, seat})
+                        .toList());
+        SortedSet<String> taken = new TreeSet<>();
+        for (int i = 0; i < changed.length; i++) {
+            if (changed[i] == 0) {
+                taken.add(names.get(i));
+            }
+        }
+        return taken;
     }
 
     /** Waits for everybody who is changing one of the seats, and returns those that are free then. */

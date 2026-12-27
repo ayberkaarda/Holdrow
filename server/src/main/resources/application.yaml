@@ -27,6 +27,14 @@ spring:
         max.block.ms: 3000
         request.timeout.ms: 3000
         delivery.timeout.ms: 6000
+  data:
+    redis:
+      url: ${HOLDROW_REDIS:redis://localhost:6379}
+      # Redis is there to save time.
+      timeout: 250ms
+      connect-timeout: 250ms
+      repositories:
+        enabled: false
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -61,6 +69,8 @@ holdrow:
   events:
     interval: 500ms
   holds:
+    # pessimistic, optimistic or redis, see docs/adr/0002.
+    strategy: ${HOLDROW_HOLD_STRATEGY:pessimistic}
     # A hold that is over keeps nothing. This is only how soon its rows are tidied up.
     expiry-interval: 1s
 
@@ -71,6 +81,10 @@ server:
     include-message: never
 
 management:
+  health:
+    redis:
+      # The service works without it.
+      enabled: false
   server:
     # Health and metrics are for the operator, not for clients. Do not publish this port.
     port: ${HOLDROW_MANAGEMENT_PORT:8081}
