@@ -14,7 +14,7 @@ When a sale opens, hundreds of requests want the same rows. They can wait for ea
 - **`redis` puts a script in front of `optimistic`** that claims all seats or none. Only PostgreSQL gives seats away.
 - **Redis is never believed for longer than three seconds.** All claims end by then, whatever becomes of the hold, and the next customer looks into the database again. If Redis is away, slow or empty, more requests reach the database. If it did not hear that a seat is free again, because it was away, the service died or another instance uses another strategy, the seat is refused for three seconds at most. An earlier version kept the claim for as long as the hold. One lost message then blocked a free seat for minutes.
 - **Nobody waits in line for Redis.** One request at a time tries to make the first connection, and after some failures or slow answers nobody asks for a second.
-- **`optimistic` is the default.** It is almost as fast as `redis` and needs nothing else.
+- **`optimistic` is the default.** In a rush it is much faster than `pessimistic` and close to `redis`, and it needs nothing else.
 - **Everybody locks in the order of the seat names.** With one order for all there is no circle of customers who wait for each other.
 - **The lock is `for no key update`.** The history of a hold refers to the rows of its seats, and the check of that reference shares a lock on their keys. A plain `for update` waits for it. Two customers who want the same seat then both share the lock and both wait for the other to let go. The race test found this: 71 deadlocks in one run.
 - **An ended hold is free at once.** Its rows are tidied up every second, but nobody waits for that: every query compares the end with the clock of the database.
