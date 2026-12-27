@@ -134,10 +134,16 @@ class HoldService {
 
     /** Asking again for the same seats is a repetition. Asking for others needs the first hold to be released. */
     private Optional<Hold> sameAsBefore(String customer, Event event, SeatSelection selection) {
-        return holds.active(customer, event.id())
-                .filter(hold -> SeatSelection.of(
-                                hold.seats().stream().map(Hold.HeldSeat::id).toList())
-                        .equals(selection));
+        Optional<Hold> active = holds.active(customer, event.id());
+        if (active.filter(hold -> !hold.expiresAt().isAfter(hold.now())).isPresent()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "payment_running",
+                    "Your time is over, but your payment is not finished. Wait for the result.");
+        }
+        return active.filter(hold -> SeatSelection.of(
+                        hold.seats().stream().map(Hold.HeldSeat::id).toList())
+                .equals(selection));
     }
 
     Hold find(String customer, UUID hold) {
@@ -159,6 +165,10 @@ class HoldService {
             }
             return first;
         });
+        if (!Boolean.TRUE.equals(ended) && find(customer, hold).state() == Hold.State.PAYING) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "payment_running", "The seats are being paid for. Wait for the result.");
+        }
         if (Boolean.TRUE.equals(ended)) {
             released.increment();
         }

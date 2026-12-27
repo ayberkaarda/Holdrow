@@ -7,7 +7,7 @@ Holdrow sells seats for events where thousands of people want the same ones with
 1. **No seat is sold twice.** Each seat of an event is one row, and the row names at most one hold.
 2. **All or nothing.** A customer gets all of the seats that they asked for together, or none.
 3. **A hold ends at its time**, whether or not anything has tidied up by then.
-4. **Nobody pays without getting seats or the money back.** Planned for phase 2.
+4. **Nobody pays without getting seats or the money back.** This holds when the service dies at any point, as long as it is started again and the provider answers some day and keeps to its answer.
 
 ## Parts
 
@@ -16,17 +16,19 @@ flowchart LR
     customer([Customer]) --> server
     organizer([Organizer]) --> server
     subgraph holdrow [Holdrow]
-        server[server: catalog, holds, security]
+        server[server: catalog, holds, purchases, payments, security]
         domain[domain: rules without a framework]
         server --> domain
     end
     server --> postgres[(PostgreSQL)]
-    server -. public keys .-> sandbox[sandbox: stands in for an identity provider]
+    server -. public keys .-> sandbox[sandbox: stands in for an identity and a payment provider]
+    server -- pay, cancel, refund --> sandbox
+    sandbox -- signed callbacks --> server
 ```
 
 | Module | What it is |
 | --- | --- |
-| `domain` | Sale windows and seat selections. Compiles against the JDK alone |
+| `domain` | Sale windows, seat selections, and what follows from an answer of the payment provider. Compiles against the JDK alone |
 | `server` | The service. Its packages have no cycles, which a test checks |
 | `sandbox` | A process of its own, because it plays companies that are not part of Holdrow. Never needed in production |
 
@@ -44,6 +46,10 @@ erDiagram
     price_category ||--o{ event_seat : prices
     seat_hold ||--|{ seat_hold_seat : "was about"
     seat_hold |o--o{ event_seat : keeps
+    seat_hold ||--o{ purchase : "is paid by"
+    purchase ||--|{ purchase_step : "went through"
+    purchase ||--o{ ticket : gives
+    event_seat |o--o{ ticket : "is on"
     event_seat {
         uuid event_id PK
         text seat_id PK
@@ -54,8 +60,17 @@ erDiagram
     seat_hold {
         uuid id PK
         text customer
-        text state "ACTIVE, RELEASED or EXPIRED"
+        text state "ACTIVE, PAYING, COMPLETED, RELEASED or EXPIRED"
         timestamptz expires_at
+    }
+    purchase {
+        uuid id PK "also the ID of the payment"
+        text state "what has to be done next"
+        timestamptz next_attempt_at "also the end of the lease"
+    }
+    ticket {
+        uuid id PK
+        text state "VALID or VOID, one valid for each seat"
     }
 ```
 
@@ -81,6 +96,31 @@ sequenceDiagram
     end
 ```
 
+## Paying
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant S as Service
+    participant P as PostgreSQL
+    participant M as Payment provider
+    C->>S: POST /v1/holds/{id}/purchase
+    S->>P: purchase PAYING, hold PAYING
+    S-->>C: 202
+    S->>M: take the money (ID of the purchase)
+    alt an answer or a callback comes
+        M-->>S: SUCCEEDED
+        S->>P: lock purchase, hold and seats, sell them, add tickets, CONFIRMED
+    else nobody knows
+        S->>P: try again later
+        Note over S,M: the same ID is the same payment
+    end
+    C->>S: GET /v1/purchases/{id}
+    S-->>C: CONFIRMED with tickets
+```
+
+All states and the reasons are in [ADR-0004](adr/0004-checkout-is-a-stored-saga.md).
+
 ## What can go wrong
 
 | Failure | What happens | Shown by |
@@ -91,6 +131,11 @@ sequenceDiagram
 | A customer opens two tabs to get more seats | One hold per customer and event, enforced by an index | `HoldRaceTest` |
 | Tidying up is late or stands still | A hold that is over counts as free for the next customer | `HoldTest` |
 | A mistake in the service tries to give a seat away twice | The database refuses | `HoldTest` |
+| The provider fails before or after it took the money | The same payment is sent again until there is an answer | `CheckoutTest` |
+| A callback comes twice, late, in the wrong order or from somebody else | It changes nothing | `CheckoutTest`, `PurchaseStateTest` |
+| The hold ends while the money is on its way | The seats are sold if all are still free, otherwise the money goes back | `CheckoutTest` |
+| The service dies before or after a request to the provider | Another worker goes on when the lease ends | `CheckoutFailureTest` ends the worker thread. Killing the process follows in phase 5 |
+| All of this at once | Every payment has a ticket or was given back | `CheckoutFailureTest` compares the tickets with what the provider knows |
 | Too many requests for the database | `503` with code `busy` after a few seconds, nothing was changed | not tested under load yet |
 | The identity provider does not answer | Known keys are used for another hour. Without them `503` with code `unavailable` | `SecurityTest` checks that made-up keys do not flood the provider |
 

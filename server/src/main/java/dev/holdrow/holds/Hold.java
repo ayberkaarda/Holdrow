@@ -20,9 +20,14 @@ public record Hold(
         Instant expiresAt,
         Instant now) {
 
-    /** An active hold is the only one that keeps seats. */
+    /** What became of a hold. */
     public enum State {
+        /** Keeps the seats until it ends. */
         ACTIVE,
+        /** Also keeps them until it ends. Meanwhile it cannot be released. */
+        PAYING,
+        /** The seats were sold. */
+        COMPLETED,
         RELEASED,
         EXPIRED
     }

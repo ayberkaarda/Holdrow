@@ -2,6 +2,7 @@ package dev.holdrow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import dev.holdrow.Api.Client;
 import dev.holdrow.Api.Response;
@@ -225,15 +226,15 @@ class HoldTest {
                 .rootCause()
                 .isInstanceOfSatisfying(
                         SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo(state)));
-        Infrastructure.admin()
-                .sql("update event_seat set state = 'SOLD', held_until = null where hold_id = :id::uuid")
-                .param("id", anna)
-                .update();
+        Client carla = api.customer();
+        String sold = carla.hold(event, "A9").expect(201).text("id");
+        String purchase = carla.pay(sold, "ok").expect(202).text("id");
+        await().until(() -> carla.get("/v1/purchases/" + purchase).text("state").equals("CONFIRMED"));
         assertThatThrownBy(() -> jdbc.sql(
                                 "update event_seat set state = 'AVAILABLE', hold_id = null where hold_id = :id::uuid")
-                        .param("id", anna)
+                        .param("id", sold)
                         .update())
                 .rootCause()
-                .hasMessageContaining("seat A1 is sold");
+                .hasMessageContaining("seat A9 is sold");
     }
 }

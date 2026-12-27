@@ -44,14 +44,21 @@ class SeatStock {
 
     /** Waits for everybody who is changing one of the seats, and returns those that are free then. */
     List<String> lockAvailable(UUID event, Collection<String> seats) {
+        return lockAvailableTo(Optional.empty(), event, seats);
+    }
+
+    /** Like {@link #lockAvailable}, but what the hold itself has counts as free. */
+    List<String> lockAvailableTo(Optional<UUID> hold, UUID event, Collection<String> seats) {
         // The state is not a condition: a seat that somebody has now, without a lock, may be free when this has waited
         // for the others. Rows that change while this waits are read again.
         return jdbc
-                .sql("select seat_id," + IS_FREE + """
+                .sql("select seat_id, (state = 'HELD' and hold_id is not distinct from cast(:hold as uuid)) or "
+                        + IS_FREE + """
                          as is_free from event_seat
                          where event_id = :event and seat_id = any(cast(:seats as text[]))
                          order by seat_id for no key update
                         """)
+                .param("hold", hold.orElse(null))
                 .param("event", event)
                 .param("seats", array(seats))
                 .query((rs, row) ->
@@ -77,23 +84,44 @@ class SeatStock {
         }
     }
 
+    /** The seats must be locked. */
+    void sell(UUID event, UUID hold, Collection<String> seats) {
+        jdbc.sql("""
+                        update event_seat set state = 'SOLD', hold_id = :hold, held_until = null
+                         where event_id = :event and seat_id = any(cast(:seats as text[]))
+                        """)
+                .param("hold", hold)
+                .param("event", event)
+                .param("seats", array(seats))
+                .update();
+    }
+
+    void giveBack(UUID hold) {
+        freeAll(hold, "SOLD");
+    }
+
     /** Makes the seats of a hold available. Leaves those alone that belong to somebody else by now. */
     void release(UUID hold) {
+        freeAll(hold, "HELD");
+    }
+
+    private void freeAll(UUID hold, String state) {
         jdbc.sql("""
                         update event_seat e set state = 'AVAILABLE', hold_id = null, held_until = null
-                          from (select event_id, seat_id from event_seat where hold_id = :hold and state = 'HELD'
+                          from (select event_id, seat_id from event_seat where hold_id = :hold and state = :state
                                  order by seat_id for no key update) mine
                          where e.event_id = mine.event_id and e.seat_id = mine.seat_id
-                        """).param("hold", hold).update();
+                        """).param("hold", hold).param("state", state).update();
     }
 
     /** Makes seats available whose time is over. Skips what others are working on, they see the end themselves. */
     int releaseExpired(int most) {
         return jdbc.sql("""
-                        update event_seat e set state = 'AVAILABLE', hold_id = null, held_until = null
-                          from (select event_id, seat_id from event_seat
-                                 where state = 'HELD' and held_until <= statement_timestamp()
-                                 order by held_until limit :most for no key update skip locked) over
+                        with over as materialized (
+                               select event_id, seat_id from event_seat
+                                where state = 'HELD' and held_until <= statement_timestamp()
+                                order by held_until limit :most for no key update skip locked)
+                        update event_seat e set state = 'AVAILABLE', hold_id = null, held_until = null from over
                          where e.event_id = over.event_id and e.seat_id = over.seat_id
                         """).param("most", most).update();
     }

@@ -33,3 +33,24 @@ held=$(call "$ben" POST "/v1/events/$event/holds" '{"seats":["G13","G14"]}')
 expect "after Anna gave them back Ben gets his" '"state":"ACTIVE"' "$held"
 hold=$(printf '%s' "$held" | sed 's/^{"id":"\([^"]*\)".*/\1/')
 call "$ben" DELETE "/v1/holds/$hold"
+state_of() { # token, purchase; waits until it is final
+  for _ in $(seq 40); do
+    answer=$(call "$1" GET "/v1/purchases/$2")
+    case "$answer" in *'"state":"CONFIRMED"'* | *'"state":"FAILED"'* | *'"state":"REFUNDED"'*) break ;; esac
+    sleep 0.5
+  done
+  printf '%s' "$answer"
+}
+buy() { # token, seat, card; prints the ID of the purchase
+  hold=$(call "$1" POST "/v1/events/$event/holds" "{\"seats\":[\"$2\"]}" | sed 's/^{"id":"\([^"]*\)".*/\1/')
+  call "$1" POST "/v1/holds/$hold/purchase" "{\"paymentMethod\":\"$3\"}" | sed 's/^{"id":"\([^"]*\)".*/\1/'
+}
+bought=$(buy "$anna" G12 card_slow)
+expect "a slow payment gives a ticket" '"state":"CONFIRMED"' "$(state_of "$anna" "$bought")"
+expect "the seat is sold" '"sold":["G12"]' "$(curl -fsS "$API/v1/events/$event/availability")"
+refused=$(buy "$ben" G13 card_declined)
+expect "a declined card gives none" '"reason":"DECLINED"' "$(state_of "$ben" "$refused")"
+call "$anna" POST "/v1/purchases/$bought/cancel" >/dev/null
+expect "a cancelled purchase is refunded" '"state":"REFUNDED"' "$(state_of "$anna" "$bought")"
+expect "the provider knows about it" '"status":"REFUNDED"' \
+  "$(curl -fsS "$SANDBOX/payments" | tr '{' '\n' | grep "$bought")"

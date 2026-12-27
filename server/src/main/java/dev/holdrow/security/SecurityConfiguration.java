@@ -74,6 +74,11 @@ class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/v1/venues", "/v1/events")
                         .hasAuthority(ORGANIZER)
+                        // Has a signature instead of a token.
+                        .requestMatchers(HttpMethod.POST, "/v1/payment-callbacks")
+                        .permitAll()
+                        .requestMatchers("/v1/purchases", "/v1/purchases/**")
+                        .authenticated()
                         .requestMatchers("/v1/holds/**", "/v1/events/*/holds", "/v1/events/*/holds/**")
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/v1/events", "/v1/events/**")

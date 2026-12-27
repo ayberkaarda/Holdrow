@@ -33,7 +33,7 @@ class ApiDocumentation {
                         .title("Holdrow API")
                         .version("v1")
                         .description(
-                                "Events, seats and holds. Everybody may look; holding seats needs an access token. "
+                                "Events, seats, holds and purchases. Everybody may look; holding seats needs an access token. "
                                         + "Amounts are in the smallest unit of the currency."))
                 .components(new Components()
                         .addSecuritySchemes(

@@ -12,6 +12,10 @@ sandbox:
   # As the service sees it. The two only have to agree.
   issuer: ${SANDBOX_ISSUER:http://localhost:8070}
 
+  payments:
+    callback: ${SANDBOX_CALLBACK:http://localhost:8080/v1/payment-callbacks}
+    secret: ${SANDBOX_PAYMENTS_SECRET:payments-change-me-0123456789abcdef}
+
 management:
   endpoints:
     web:
