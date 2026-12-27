@@ -2,13 +2,15 @@ package dev.holdrow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
 import dev.holdrow.Api.Client;
 import dev.holdrow.Api.Response;
 import dev.holdrow.holds.HoldExpiry;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,22 +121,21 @@ class HoldTest {
         assertThat(held(event)).isEqualTo("[\"A1\"]");
     }
 
-    /** Also if the regular run is late: another customer takes the seats without waiting for it. */
+    /** The regular run does not happen here: another customer takes the seats without waiting for it. */
     @Test
     void aHoldKeepsNothingAfterItsLastMoment() {
-        String event = api.onSale(1, Map.of("holdSeconds", 1));
+        String event = api.onSale(1);
         Client anna = api.customer();
-        JsonNode hold = anna.hold(event, "A1", "A2").expect(201).body();
-        Client ben = api.customer();
-        Response first = await().atMost(Duration.ofSeconds(5))
-                .until(() -> ben.hold(event, "A2", "A3"), answer -> answer.status() == 201);
-        assertThat(Instant.parse(first.text("now")))
-                .isAfterOrEqualTo(hold.path("expiresAt").asString());
-        assertThat(anna.get("/v1/holds/" + hold.path("id").asString()).text("state"))
-                .isEqualTo("EXPIRED");
-        anna.delete("/v1/holds/" + hold.path("id").asString()).expect(204);
-        assertThat(anna.get("/v1/holds/" + hold.path("id").asString()).text("state"))
-                .isEqualTo("EXPIRED");
+        String path = "/v1/holds/" + anna.hold(event, "A1", "A2").expect(201).text("id");
+        Infrastructure.endHold(path.substring(path.lastIndexOf('/') + 1));
+        assertThat(held(event)).isEqualTo("[]");
+        api.customer().hold(event, "A2", "A3").expect(201);
+        assertThat(anna.get(path).text("state")).isEqualTo("EXPIRED");
+        anna.delete(path).expect(204);
+        assertThat(anna.get(path).text("state")).isEqualTo("EXPIRED");
+        assertThat(held(event)).isEqualTo("[\"A2\",\"A3\"]");
+        // The end of the old hold is no reason to refuse a new one.
+        anna.hold(event, "A1").expect(201);
     }
 
     /** The old hold is tidied up when some of its seats belong to somebody else already. */
@@ -142,26 +143,33 @@ class HoldTest {
     void tidyingUpLeavesTheSeatsOfOthersAlone() {
         String event = api.onSale(1);
         String anna = api.customer().hold(event, "A1", "A2").expect(201).text("id");
-        String over = "statement_timestamp() - interval '1 second'";
-        JdbcClient admin = Infrastructure.admin();
-        admin.sql("update event_seat set held_until = " + over + " where hold_id = :id::uuid")
-                .param("id", anna)
-                .update();
-        admin.sql("update seat_hold set created_at = now() - interval '1 hour', expires_at = " + over
-                        + " where id = :id::uuid")
-                .param("id", anna)
-                .update();
+        String current = api.customer().hold(event, "A5").expect(201).text("id");
+        Infrastructure.endHold(anna);
         String ben = api.customer().hold(event, "A2").expect(201).text("id");
         expiry.run();
-        // The scheduled run may be working on the same rows.
-        await().atMost(Duration.ofSeconds(5)).until(() -> state(anna).equals("EXPIRED"));
-        assertThat(held(event)).isEqualTo("[\"A2\"]");
+        assertThat(state(anna)).isEqualTo("EXPIRED");
+        assertThat(state(current)).isEqualTo("ACTIVE");
+        assertThat(held(event)).isEqualTo("[\"A2\",\"A5\"]");
         assertThat(jdbc.sql(
                                 "select hold_id::text from event_seat where event_id = :event::uuid and hold_id is not null")
                         .param("event", event)
                         .query(String.class)
                         .list())
-                .containsExactly(ben);
+                .containsExactlyInAnyOrder(ben, current);
+    }
+
+    /** The answer was lost, and the sale closed before the customer asked again. */
+    @Test
+    void askingAgainAfterTheSaleStillGivesTheHold() {
+        String event = api.onSale(1);
+        Client anna = api.customer();
+        String id = anna.hold(event, "A1").expect(201).text("id");
+        Infrastructure.admin()
+                .sql("update event set sale_closes_at = now() - interval '1 second' where id = :id::uuid")
+                .param("id", event)
+                .update();
+        assertThat(anna.hold(event, "A1").expect(200).text("id")).isEqualTo(id);
+        assertThat(api.customer().hold(event, "A2").problem(409)).isEqualTo("sale_closed");
     }
 
     private String state(String hold) {
@@ -175,30 +183,57 @@ class HoldTest {
     @Test
     void theDatabaseRefusesASecondOwner() {
         String event = api.onSale(1);
-        String hold = api.customer().hold(event, "A1").expect(201).text("id");
+        String anna = api.customer().hold(event, "A1").expect(201).text("id");
+        String ben = api.customer().hold(event, "A2").expect(201).text("id");
         String other = api.onSale(1);
-        for (String statement : new String[] {
-            // A second row for the seat.
-            "insert into event_seat (event_id, seat_id, venue_id, category, state, hold_id, held_until)"
-                    + " select event_id, seat_id, venue_id, category, state, hold_id, held_until from event_seat"
-                    + " where event_id = '%1$s' and seat_id = 'A1'",
-            // The hold of another event.
-            "update event_seat set state = 'HELD', hold_id = '%2$s', held_until = now()"
-                    + " where event_id = '%3$s' and seat_id = 'A1'",
-            "update event_seat set state = 'AVAILABLE' where hold_id = '%2$s'",
-            "update event_seat set held_until = null where hold_id = '%2$s'",
-            // A second active hold of the same customer.
-            "insert into seat_hold (event_id, customer, expires_at)"
-                    + " select event_id, customer, expires_at from seat_hold where id = '%2$s'",
-            "delete from seat_hold",
-            "delete from event_seat",
-            "update seat_hold set expires_at = expires_at + interval '1 day'",
-            "update price_category set amount_minor = 1"
-        }) {
-            assertThatThrownBy(() ->
-                            jdbc.sql(statement.formatted(event, hold, other)).update())
-                    .as(statement)
-                    .isNotNull();
+        Map<String, String> refused = new LinkedHashMap<>();
+        // The seat of somebody else, with and without the right end.
+        refused.put(
+                "update event_seat set hold_id = '%2$s', held_until = (select expires_at from seat_hold"
+                        + " where id = '%2$s') where event_id = '%3$s' and seat_id = 'A1'",
+                "23001");
+        refused.put(
+                "update event_seat set state = 'AVAILABLE', hold_id = null, held_until = null"
+                        + " where hold_id = '%1$s'",
+                "23001");
+        refused.put("update event_seat set held_until = held_until + interval '1 day' where hold_id = '%1$s'", "23001");
+        refused.put(
+                "insert into event_seat (event_id, seat_id, venue_id, category) select event_id, seat_id, venue_id,"
+                        + " category from event_seat where event_id = '%3$s' and seat_id = 'A1'",
+                "23505");
+        // The hold of another event.
+        refused.put(
+                "update event_seat set state = 'HELD', hold_id = '%1$s', held_until = (select expires_at"
+                        + " from seat_hold where id = '%1$s') where event_id = '%4$s' and seat_id = 'A1'",
+                "23503");
+        refused.put("update event_seat set state = 'AVAILABLE' where hold_id = '%1$s'", "23514");
+        // A second active hold of the same customer.
+        refused.put(
+                "insert into seat_hold (event_id, customer, expires_at)"
+                        + " select event_id, customer, expires_at from seat_hold where id = '%1$s'",
+                "23505");
+        for (String forbidden : List.of(
+                "delete from seat_hold",
+                "delete from event_seat",
+                "update seat_hold set expires_at = expires_at + interval '1 day'",
+                "update price_category set amount_minor = 1")) {
+            refused.put(forbidden, "42501");
         }
+        refused.forEach((statement, state) -> assertThatThrownBy(() ->
+                        jdbc.sql(statement.formatted(anna, ben, event, other)).update())
+                .as(statement)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo(state)));
+        Infrastructure.admin()
+                .sql("update event_seat set state = 'SOLD', held_until = null where hold_id = :id::uuid")
+                .param("id", anna)
+                .update();
+        assertThatThrownBy(() -> jdbc.sql(
+                                "update event_seat set state = 'AVAILABLE', hold_id = null where hold_id = :id::uuid")
+                        .param("id", anna)
+                        .update())
+                .rootCause()
+                .hasMessageContaining("seat A1 is sold");
     }
 }

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.IncorrectUpdateSemanticsDataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,7 +21,7 @@ class SeatStock {
 
     /** Nobody has it, or the time of the one who had it is over and nobody has cleaned up yet. */
     private static final String IS_FREE =
-            "(state = 'AVAILABLE' or (state = 'HELD' and held_until <= statement_timestamp()))";
+            "(state = 'AVAILABLE' or (state = 'HELD' and held_until <= clock_timestamp()))";
 
     private final JdbcClient jdbc;
 
@@ -43,17 +44,22 @@ class SeatStock {
 
     /** Waits for everybody who is changing one of the seats, and returns those that are free then. */
     List<String> lockAvailable(UUID event, Collection<String> seats) {
-        // Locked in the inner query, whatever the state is. Rows that change while this waits are read again.
-        return jdbc.sql("""
-                        select seat_id from (
-                            select seat_id, state, held_until from event_seat
-                             where event_id = :event and seat_id = any(cast(:seats as text[]))
-                             order by seat_id for no key update) locked
-                         where\s""" + IS_FREE)
+        // The state is not a condition: a seat that somebody has now, without a lock, may be free when this has waited
+        // for the others. Rows that change while this waits are read again.
+        return jdbc
+                .sql("select seat_id," + IS_FREE + """
+                         as is_free from event_seat
+                         where event_id = :event and seat_id = any(cast(:seats as text[]))
+                         order by seat_id for no key update
+                        """)
                 .param("event", event)
                 .param("seats", array(seats))
-                .query(String.class)
-                .list();
+                .query((rs, row) ->
+                        rs.getBoolean("is_free") ? Optional.of(rs.getString("seat_id")) : Optional.<String>empty())
+                .list()
+                .stream()
+                .flatMap(Optional::stream)
+                .toList();
     }
 
     /** Gives free seats to a hold. */

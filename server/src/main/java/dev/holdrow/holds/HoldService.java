@@ -91,41 +91,53 @@ class HoldService {
 
     private Result hold(String customer, Event event, SeatSelection selection) {
         Instant now = holds.now();
-        requireOpen(event, now);
-        Instant until = now.plusSeconds(event.holdSeconds());
-        Optional<UUID> added = holds.add(event.id(), customer, selection.seats(), until);
-        if (added.isEmpty()) {
-            return new Result(sameAsBefore(customer, event, selection), false);
+        Optional<ApiException> notOpen = notOpen(event, now);
+        if (notOpen.isPresent()) {
+            // Somebody who asks again after the last moment still gets the answer that was lost.
+            return new Result(sameAsBefore(customer, event, selection).orElseThrow(notOpen::get), false);
         }
-        SortedSet<String> others =
-                strategy.take(new HoldStrategy.Claim(event.id(), added.get(), selection.seats(), until));
+        Instant until = now.plusSeconds(event.holdSeconds());
+        for (int attempt = 1; ; attempt++) {
+            Optional<UUID> added = holds.add(event.id(), customer, selection.seats(), until);
+            if (added.isPresent()) {
+                return new Result(take(customer, event, selection, added.get(), until), true);
+            }
+            Optional<Hold> same = sameAsBefore(customer, event, selection);
+            if (same.isPresent()) {
+                return new Result(same.get(), false);
+            }
+            if (attempt == 2 || holds.active(customer, event.id()).isPresent()) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT, "hold_exists", "You hold other seats for this event. Release them first.");
+            }
+            // The hold that was in the way has just ended.
+        }
+    }
+
+    private Hold take(String customer, Event event, SeatSelection selection, UUID hold, Instant until) {
+        SortedSet<String> others = strategy.take(new HoldStrategy.Claim(event.id(), hold, selection.seats(), until));
         if (!others.isEmpty()) {
             throw new SeatsTaken(others);
         }
-        return new Result(holds.find(customer, added.get()).orElseThrow(), true);
+        return holds.find(customer, hold).orElseThrow();
     }
 
-    private static void requireOpen(Event event, Instant now) {
-        SaleWindow.State state = new SaleWindow(event.saleOpensAt(), event.saleClosesAt()).at(now);
-        if (state != SaleWindow.State.OPEN) {
-            boolean early = state == SaleWindow.State.NOT_YET_OPEN;
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    early ? "sale_not_open" : "sale_closed",
-                    early ? "The sale opens at " + event.saleOpensAt() + "." : "The sale is over.");
-        }
+    private static Optional<ApiException> notOpen(Event event, Instant now) {
+        return switch (new SaleWindow(event.saleOpensAt(), event.saleClosesAt()).at(now)) {
+            case OPEN -> Optional.empty();
+            case NOT_YET_OPEN ->
+                Optional.of(new ApiException(
+                        HttpStatus.CONFLICT, "sale_not_open", "The sale opens at " + event.saleOpensAt() + "."));
+            case CLOSED -> Optional.of(new ApiException(HttpStatus.CONFLICT, "sale_closed", "The sale is over."));
+        };
     }
 
     /** Asking again for the same seats is a repetition. Asking for others needs the first hold to be released. */
-    private Hold sameAsBefore(String customer, Event event, SeatSelection selection) {
+    private Optional<Hold> sameAsBefore(String customer, Event event, SeatSelection selection) {
         return holds.active(customer, event.id())
                 .filter(hold -> SeatSelection.of(
                                 hold.seats().stream().map(Hold.HeldSeat::id).toList())
-                        .equals(selection))
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.CONFLICT,
-                        "hold_exists",
-                        "You hold other seats for this event. Release them first."));
+                        .equals(selection));
     }
 
     Hold find(String customer, UUID hold) {
