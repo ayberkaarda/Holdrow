@@ -50,9 +50,11 @@ at() { # seconds from now
   date -u -d "@$((now + $1))" +%Y-%m-%dT%H:%M:%SZ
 }
 day=86400
+# In 60 days in the evening: 20:00 in Central Europe in winter, 21:00 in summer.
+show=$(((now / day + 60) * day + 19 * 3600 - now))
 post /v1/events >/dev/null <<BODY
-{"venueId":"$venue","name":"Tevren","doorsAt":"$(at $((60 * day - 3600)))","startsAt":"$(at $((60 * day)))",
- "saleOpensAt":"$(at -3600)","saleClosesAt":"$(at $((60 * day - 3600)))","seatsPerCustomer":4,"holdSeconds":480,
+{"venueId":"$venue","name":"Tevren","doorsAt":"$(at $((show - 3600)))","startsAt":"$(at $show)",
+ "saleOpensAt":"$(at -3600)","saleClosesAt":"$(at $((show - 3600)))","seatsPerCustomer":4,"holdSeconds":480,
  "currency":"EUR","categories":[
   {"name":"Front stalls","amountMinor":9600,"sections":["front"]},
   {"name":"Stalls","amountMinor":7200,"sections":["stalls"]},
@@ -61,8 +63,8 @@ post /v1/events >/dev/null <<BODY
 BODY
 # The second night has a waiting room.
 post /v1/events >/dev/null <<BODY
-{"venueId":"$venue","name":"Tevren, second night","doorsAt":"$(at $((61 * day - 3600)))","startsAt":"$(at $((61 * day)))",
- "saleOpensAt":"$(at -3600)","saleClosesAt":"$(at $((61 * day - 3600)))","seatsPerCustomer":4,"holdSeconds":480,
+{"venueId":"$venue","name":"Tevren, second night","doorsAt":"$(at $((show + day - 3600)))","startsAt":"$(at $((show + day)))",
+ "saleOpensAt":"$(at -3600)","saleClosesAt":"$(at $((show + day - 3600)))","seatsPerCustomer":4,"holdSeconds":480,
  "admittedPerMinute":40,"currency":"EUR","categories":[
   {"name":"Front stalls","amountMinor":9600,"sections":["front"]},
   {"name":"Stalls","amountMinor":7200,"sections":["stalls"]},
