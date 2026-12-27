@@ -1,5 +1,6 @@
 package dev.holdrow;
 
+import java.time.Duration;
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,11 @@ class JobConfiguration {
 
     @Bean
     ThreadPoolTaskScheduler taskScheduler(ThreadPoolTaskSchedulerBuilder builder) {
-        return builder.poolSize(THREADS).threadNamePrefix("job-").build();
+        return builder.poolSize(THREADS)
+                .threadNamePrefix("job-")
+                // Before the database connections are closed. Sending to Kafka takes the longest, and gives up earlier.
+                .awaitTermination(true)
+                .awaitTerminationPeriod(Duration.ofSeconds(10))
+                .build();
     }
 }

@@ -3,6 +3,7 @@ package dev.holdrow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -33,14 +34,26 @@ class RateLimitTest {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    MeterRegistry metrics;
+
     /** After failures the service counts alone for a moment, and Redis begins anew after that. */
     @BeforeEach
     void redisCounts() {
         await().until(() -> {
             Infrastructure.Redis.command("flushall");
-            request("10.0.0.1", "");
-            return Infrastructure.Redis.command("dbsize").equals("1");
+            double before = withoutRedis();
+            // One answer is not enough: after an outage only two questions are allowed until both are answered.
+            for (int i = 0; i < 10; i++) {
+                request("10.0.0.1", "");
+            }
+            return withoutRedis() == before
+                    && Infrastructure.Redis.command("dbsize").equals("1");
         });
+    }
+
+    private double withoutRedis() {
+        return metrics.get("holdrow.without.redis").counter().count();
     }
 
     @Test
