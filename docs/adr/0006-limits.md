@@ -13,7 +13,7 @@ Few customers with programs can send more requests than everybody else together,
 - **Redis counts for all instances.** Without Redis each instance counts for itself. That is less strict, and better than refusing everybody or nobody. When Redis goes or comes back, a client begins anew once.
 - **IPv6 addresses are limited by network** of 64 bits, because one customer has a whole one.
 - **Who is refused gets `429`** with code `rate_limited` and the time to wait in `Retry-After`.
-- **The payment provider has no limit.** Its callbacks come from few addresses for all customers, and their signature is checked.
+- **The payment provider has no limit.** Its callbacks come from few addresses for all customers, and their signature is checked. A callback with an access token is not from the provider and is counted.
 - **The number of tickets for each customer and event counts what was bought before.** It is checked in the transaction that adds the hold. Each customer has at most one hold for an event, enforced by an index, so nobody can pass the check twice at the same time. Tickets that were given back do not count.
 
 ## Consequences
