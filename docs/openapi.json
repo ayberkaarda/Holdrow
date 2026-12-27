@@ -1345,7 +1345,17 @@
             "type" : "number",
             "format" : "double"
           }
-        }
+        },
+        "required" : [
+          "angle",
+          "category",
+          "id",
+          "number",
+          "row",
+          "section",
+          "x",
+          "y"
+        ]
       },
       "SeatMap" : {
         "type" : "object",
@@ -1356,7 +1366,10 @@
               "$ref" : "#/components/schemas/Seat"
             }
           }
-        }
+        },
+        "required" : [
+          "seats"
+        ]
       },
       "Availability" : {
         "type" : "object",
