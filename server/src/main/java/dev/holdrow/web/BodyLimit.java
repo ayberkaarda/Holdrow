@@ -21,8 +21,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class BodyLimit extends OncePerRequestFilter {
 
-    /** Room for a large hall. */
-    static final int MAX_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_BYTES = 64 * 1024;
+
+    /** Only organizers get this far with a large hall. */
+    private static final int MAX_BYTES_OF_A_VENUE = 4 * 1024 * 1024;
 
     private final JsonMapper json;
 
@@ -30,14 +32,26 @@ class BodyLimit extends OncePerRequestFilter {
         this.json = json;
     }
 
+    /** Nothing here reads the body of such a request. */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !request.getMethod().equals("POST");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        byte[] body = request.getContentLengthLong() > MAX_BYTES
-                ? new byte[MAX_BYTES + 1]
-                : request.getInputStream().readNBytes(MAX_BYTES + 1);
-        if (body.length > MAX_BYTES) {
-            Failures.write(json, response, HttpStatus.CONTENT_TOO_LARGE, "body_too_large", "The limit is 4 MB.");
+        int most = request.getRequestURI().equals("/v1/venues") ? MAX_BYTES_OF_A_VENUE : MAX_BYTES;
+        byte[] body = request.getContentLengthLong() > most
+                ? null
+                : request.getInputStream().readNBytes(most + 1);
+        if (body == null || body.length > most) {
+            Failures.write(
+                    json,
+                    response,
+                    HttpStatus.CONTENT_TOO_LARGE,
+                    "body_too_large",
+                    "The limit is %d KB.".formatted(most / 1024));
             return;
         }
         chain.doFilter(new Read(request, body), response);

@@ -9,6 +9,8 @@ public final class SqlStates {
     public static final String DEADLOCK = "40P01";
     public static final String LOCK_TIMEOUT = "55P03";
 
+    static final String STATEMENT_TIMEOUT = "57014";
+
     /** The null character, which PostgreSQL cannot store in a text. */
     static final String UNTRANSLATABLE_CHARACTER = "22021";
 

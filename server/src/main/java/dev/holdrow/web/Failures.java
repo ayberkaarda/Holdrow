@@ -15,6 +15,7 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionException;
@@ -77,6 +78,7 @@ public final class Failures {
             case ApiException e -> Problems.of(e);
             case PessimisticLockingFailureException e -> busy(e);
             case CannotCreateTransactionException e -> busy(e);
+            case CannotGetJdbcConnectionException e -> busy(e);
             case DataAccessException e -> database(e, e instanceof DataAccessResourceFailureException);
             case TransactionException e -> database(e, false);
             default -> unexpected(failure);
@@ -95,7 +97,8 @@ public final class Failures {
 
     /** The database is away or too slow. After a write nobody knows whether it happened, so say so. */
     private static ProblemDetail database(RuntimeException e, boolean noConnection) {
-        if (SqlStates.LOCK_TIMEOUT.equals(SqlStates.of(e))) {
+        String state = SqlStates.of(e);
+        if (SqlStates.LOCK_TIMEOUT.equals(state) || SqlStates.STATEMENT_TIMEOUT.equals(state)) {
             return busy(e);
         }
         if (SqlStates.UNTRANSLATABLE_CHARACTER.equals(SqlStates.of(e))) {
