@@ -11,5 +11,7 @@ services:
   k6:
     image: grafana/k6:2.4.0
     profiles: [load]
+    # Thousands of customers need memory, and it must not be that of the service.
+    mem_limit: 5g
     volumes:
       - ./load:/load

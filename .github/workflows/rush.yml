@@ -1,0 +1,23 @@
+# 5,000 customers for 500 seats on a machine that does nothing else. The results are in the summary of the run.
+name: Rush
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [load/rush.js, load/rush.sh, load/stack.yml]
+permissions:
+  contents: read
+concurrency:
+  group: rush-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rush:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rush
+        run: |
+          set -o pipefail
+          load/rush.sh | tee rush.txt
+          { lscpu | grep -E '^(CPU\(s\)|Model name)'; echo '```'; cat rush.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          test "$(grep -c '^seats: 500 sold, 0 held, 0 free, 500 tickets$' rush.txt)" = 2
