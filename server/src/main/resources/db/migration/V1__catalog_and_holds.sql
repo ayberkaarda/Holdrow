@@ -28,7 +28,7 @@ create table event (
     sale_opens_at      timestamptz not null,
     sale_closes_at     timestamptz not null,
     seats_per_customer integer not null check (seats_per_customer between 1 and 20),
-    hold_seconds       integer not null check (hold_seconds between 1 and 3600),
+    hold_seconds       integer not null check (hold_seconds between 30 and 3600),
     currency           text not null check (currency ~ '^[A-Z]{3}$'),
     created_at         timestamptz not null default now(),
     check (doors_at <= starts_at),
@@ -81,6 +81,26 @@ create table event_seat (
 );
 create index event_seat_hold on event_seat (hold_id) where hold_id is not null;
 create index event_seat_expiry on event_seat (held_until) where state = 'HELD';
+
+-- Locks and conditions in the service decide who gets a seat. If they have a mistake, this refuses to take the seat away
+-- from its owner: a held seat until the end of its hold unless that was given back, and a sold seat for ever.
+create function event_seat_keeps_its_owner() returns trigger language plpgsql as $$
+begin
+    if old.state = 'SOLD' then
+        raise exception 'seat % is sold', old.seat_id using errcode = 'restrict_violation';
+    end if;
+    if old.state = 'HELD' and new.hold_id is distinct from old.hold_id
+            and exists (select from seat_hold where id = old.hold_id and state = 'ACTIVE' and expires_at > clock_timestamp()) then
+        raise exception 'seat % is held by somebody else', old.seat_id using errcode = 'restrict_violation';
+    end if;
+    if new.state = 'HELD' and not exists (
+            select from seat_hold where id = new.hold_id and state = 'ACTIVE' and expires_at = new.held_until) then
+        raise exception 'seat % must be held as long as its hold', new.seat_id using errcode = 'restrict_violation';
+    end if;
+    return new;
+end
+$$;
+create trigger event_seat_owner before update on event_seat for each row execute function event_seat_keeps_its_owner();
 
 -- What a hold was about, also after it has ended.
 create table seat_hold_seat (

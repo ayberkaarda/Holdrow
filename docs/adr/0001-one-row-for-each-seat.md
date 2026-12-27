@@ -11,6 +11,7 @@ The one thing that must never happen is that two people get the same seat. The r
 - **`event_seat` has exactly one row for each seat that is on sale.** Its key is the event and the seat. The row names the hold that has the seat, and there is only room for one.
 - **Holds have a history of their own.** `seat_hold` and `seat_hold_seat` say who wanted what and how it ended. They are never read to decide whether a seat is free.
 - **Check constraints tie the columns together**: a seat without a hold is available, a held seat has an end.
+- **A trigger protects the owner.** It refuses to give a held seat to another hold before the first one has ended or was given back, and to change a sold seat. The service checks the same. This is for the day when it has a mistake.
 - **The service cannot delete rows.** A row that is missing could be inserted a second time.
 
 ## Alternatives
