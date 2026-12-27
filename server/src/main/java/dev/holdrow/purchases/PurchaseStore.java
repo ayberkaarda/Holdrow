@@ -29,11 +29,13 @@ class PurchaseStore {
             String currency,
             String method,
             int attempts,
-            boolean isLate) {}
+            boolean isLate,
+            boolean doorsAreOpen) {}
 
     private static final String TASK = """
              id, hold_id, state, amount_minor, currency, payment_method, attempts,
-             pay_by <= statement_timestamp() as is_late
+             pay_by <= statement_timestamp() as is_late,
+             (select doors_at <= statement_timestamp() from event where event.id = event_id) as doors_are_open
             """;
 
     private static final String PURCHASE = """
@@ -106,18 +108,21 @@ class PurchaseStore {
     /**
      * Takes purchases that are due. If this program dies, they are due again after the lease.
      *
+     * <p>Materialized, because a subquery that skips locked rows finds others each time it runs.
+     *
      * @param only one purchase, or null for any
      */
     List<Task> claim(@Nullable UUID only, int most, Duration lease) {
         return jdbc.sql("""
-                        update purchase set attempts = attempts + 1,
-                               next_attempt_at = statement_timestamp() + make_interval(secs => :lease)
-                         where id in (
-                               select id from purchase
+                        with due as materialized (
+                               select id as due_id from purchase
                                 where state in ('PAYING', 'CANCELLING', 'REFUNDING')
                                   and next_attempt_at <= statement_timestamp()
                                   and (cast(:only as uuid) is null or id = cast(:only as uuid))
                                 order by next_attempt_at limit :most for no key update skip locked)
+                        update purchase set attempts = attempts + 1,
+                               next_attempt_at = statement_timestamp() + make_interval(secs => :lease)
+                          from due where id = due_id
                         returning""" + TASK)
                 .param("lease", lease.toMillis() / 1000.0)
                 .param("only", only)
@@ -126,10 +131,11 @@ class PurchaseStore {
                 .list();
     }
 
-    /** The first attempt in the new state is due at once. */
+    /** The first attempt in the new state is due at once. Without a new reason the old one stays, unless all is well. */
     void change(UUID purchase, PurchaseState state, @Nullable Reason reason) {
         jdbc.sql("""
-                        update purchase set state = :state, reason = coalesce(:reason, reason), attempts = 0,
+                        update purchase set state = :state, attempts = 0,
+                               reason = case when :state = 'CONFIRMED' then null else coalesce(:reason, reason) end,
                                next_attempt_at = statement_timestamp()
                          where id = :id
                         """)
@@ -178,7 +184,8 @@ class PurchaseStore {
                 rs.getString("currency"),
                 rs.getString("payment_method"),
                 rs.getInt("attempts"),
-                rs.getBoolean("is_late"));
+                rs.getBoolean("is_late"),
+                rs.getBoolean("doors_are_open"));
     }
 
     private static Purchase purchase(ResultSet rs) throws SQLException {

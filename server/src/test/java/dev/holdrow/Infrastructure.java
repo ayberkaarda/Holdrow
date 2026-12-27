@@ -77,18 +77,18 @@ public class Infrastructure {
     }
 
     /** For who keeps a transaction open. */
-    static Connection connection() throws SQLException {
+    public static Connection connection() throws SQLException {
         return DriverManager.getConnection(POSTGRES.getJdbcUrl(), "postgres", "superuser");
     }
 
-    /** As if the time of a hold had passed. */
+    /** As if the time of a hold had passed. Locks in the same order as the service: purchase, hold, seats. */
     static void endHold(String hold) {
         admin().sql("""
                         set session_replication_role = replica;
-                        update seat_hold set created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'
-                         where id = '%1$s';
                         update purchase set pay_by = now() - interval '1 second',
                                next_attempt_at = least(next_attempt_at, now()) where hold_id = '%1$s' and state = 'PAYING';
+                        update seat_hold set created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'
+                         where id = '%1$s';
                         update event_seat set held_until = now() - interval '1 second'
                          where hold_id = '%1$s' and state = 'HELD'
                         """.formatted(hold)).update();

@@ -173,9 +173,10 @@ class HoldStore {
     /** Marks holds whose time is over. Skips those that somebody is working on. */
     int expire(int most) {
         return jdbc.sql("""
-                        update seat_hold h set state = 'EXPIRED', ended_at = h.expires_at
-                          from (select id from seat_hold where state = 'ACTIVE' and expires_at <= statement_timestamp()
-                                 order by expires_at limit :most for no key update skip locked) over
+                        with over as materialized (
+                               select id from seat_hold where state = 'ACTIVE' and expires_at <= statement_timestamp()
+                                order by expires_at limit :most for no key update skip locked)
+                        update seat_hold h set state = 'EXPIRED', ended_at = h.expires_at from over
                          where h.id = over.id
                         """).param("most", most).update();
     }

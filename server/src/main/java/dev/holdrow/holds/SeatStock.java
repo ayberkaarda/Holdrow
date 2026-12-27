@@ -117,10 +117,11 @@ class SeatStock {
     /** Makes seats available whose time is over. Skips what others are working on, they see the end themselves. */
     int releaseExpired(int most) {
         return jdbc.sql("""
-                        update event_seat e set state = 'AVAILABLE', hold_id = null, held_until = null
-                          from (select event_id, seat_id from event_seat
-                                 where state = 'HELD' and held_until <= statement_timestamp()
-                                 order by held_until limit :most for no key update skip locked) over
+                        with over as materialized (
+                               select event_id, seat_id from event_seat
+                                where state = 'HELD' and held_until <= statement_timestamp()
+                                order by held_until limit :most for no key update skip locked)
+                        update event_seat e set state = 'AVAILABLE', hold_id = null, held_until = null from over
                          where e.event_id = over.event_id and e.seat_id = over.seat_id
                         """).param("most", most).update();
     }
