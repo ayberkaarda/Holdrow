@@ -42,6 +42,6 @@ org.junit:junit-bom:6.1.3=testCompileClasspath,testRuntimeClasspath
 org.opentest4j:opentest4j:1.3.0=testCompileClasspath,testRuntimeClasspath
 org.pcollections:pcollections:5.0.0=annotationProcessor,testAnnotationProcessor
 org.safere:safere:1.1.0=annotationProcessor,testAnnotationProcessor
-org.springframework.boot:spring-boot-dependencies:4.2.1=compileClasspath,testCompileClasspath,testRuntimeClasspath
+org.springframework.boot:spring-boot-dependencies:4.2.1=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.yaml:snakeyaml:2.7=annotationProcessor,testAnnotationProcessor
 empty=

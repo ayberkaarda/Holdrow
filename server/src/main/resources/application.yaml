@@ -37,6 +37,17 @@ holdrow:
     issuer: ${HOLDROW_ISSUER:http://localhost:8070}
     keys: ${HOLDROW_JWKS:http://localhost:8070/jwks}
     audience: holdrow
+  payments:
+    url: ${HOLDROW_PAYMENTS:http://localhost:8070}
+    # At least 32 characters. The provider signs its callbacks with it.
+    secret: ${HOLDROW_PAYMENTS_SECRET:}
+    timeout: 3s
+  checkout:
+    interval: 500ms
+    lease: 30s
+    parallel: ${HOLDROW_CHECKOUT_PARALLEL:32}
+    first-retry: 250ms
+    longest-retry: 30s
   holds:
     # A hold that is over keeps nothing. This is only how soon its rows are tidied up.
     expiry-interval: 1s
