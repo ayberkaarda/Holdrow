@@ -47,7 +47,11 @@ class RateLimitTest {
     void eachCustomerHasALimitWhereverTheyAre() throws Exception {
         String anna = TestIssuer.token("anna limited", "");
         assertThat(allowed(answers(40, i -> request("10.1.0." + i, anna)))).isBetween(20, 25);
+        // One is allowed again each second, so the next one is not always refused.
         MockHttpServletResponse refused = request("10.1.1.1", anna);
+        for (int i = 0; i < 5 && refused.getStatus() == 200; i++) {
+            refused = request("10.1.1.1", anna);
+        }
         assertThat(refused.getStatus()).isEqualTo(429);
         assertThat(refused.getContentAsString()).contains("\"rate_limited\"");
         assertThat(Integer.parseInt(refused.getHeader("Retry-After"))).isBetween(1, 21);
