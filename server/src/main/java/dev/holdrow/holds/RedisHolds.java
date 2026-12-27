@@ -23,8 +23,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Asks Redis first, where one short script claims all seats or none. Only who gets through goes on to the database, like
- * with {@link OptimisticHolds}, and only the database decides. If Redis is away, slow or has forgotten everything, more
- * customers get through, and that is all.
+ * with {@link OptimisticHolds}, and only the database gives seats away.
+ *
+ * <p>Redis is never believed for longer than {@link #BELIEVED}. If it is away or has forgotten everything, more customers
+ * get through. If it did not hear that a seat is free again, that seat is refused for this short time.
  */
 @Component
 class RedisHolds implements HoldStrategy {
@@ -32,10 +34,10 @@ class RedisHolds implements HoldStrategy {
     private static final Logger LOG = LoggerFactory.getLogger(RedisHolds.class);
 
     /**
-     * How long a claim lasts until the database has decided. Longer than a transaction usually takes. If this program
-     * dies in between, nobody else gets these seats for so long.
+     * How long a claim lasts, whether it led to a hold or found that somebody has the seat. After that the next customer
+     * looks into the database again. So for each seat that many people want, there is one look in this time.
      */
-    private static final Duration UNDECIDED = Duration.ofSeconds(10);
+    private static final Duration BELIEVED = Duration.ofSeconds(3);
 
     /**
      * Returns the positions of the seats that others have, with commas. Claims of the same customer are no obstacle: the database
@@ -53,14 +55,11 @@ class RedisHolds implements HoldStrategy {
             return table.concat(taken, ',')
             """, String.class);
 
-    /** For claims that still belong to this attempt: a new end, or no claim any more if the time is 0. */
-    private static final RedisScript<Long> SETTLE = RedisScript.of("""
+    /** Removes claims that still belong to this attempt. */
+    private static final RedisScript<Long> GIVE_BACK = RedisScript.of("""
             local mine = 0
             for _, key in ipairs(KEYS) do
-                if redis.call('get', key) == ARGV[1] then
-                    mine = mine + 1
-                    redis.call('pexpire', key, ARGV[2])
-                end
+                if redis.call('get', key) == ARGV[1] then mine = mine + redis.call('del', key) end
             end
             return mine
             """, Long.class);
@@ -76,6 +75,9 @@ class RedisHolds implements HoldStrategy {
                     .slidingWindowSize(20)
                     .minimumNumberOfCalls(5)
                     .failureRateThreshold(50)
+                    // An answer that takes so long saves nobody any time.
+                    .slowCallDurationThreshold(Duration.ofMillis(100))
+                    .slowCallRateThreshold(50)
                     .waitDurationInOpenState(Duration.ofSeconds(1))
                     .permittedNumberOfCallsInHalfOpenState(2)
                     .build());
@@ -96,7 +98,7 @@ class RedisHolds implements HoldStrategy {
         List<String> names = List.copyOf(seats);
         List<String> keys = keys(event, names);
         String positions =
-                ask(() -> redis.execute(CLAIM, keys, owner, attempt, String.valueOf(UNDECIDED.toMillis())), "");
+                ask(() -> redis.execute(CLAIM, keys, owner, attempt, String.valueOf(BELIEVED.toMillis())), "");
         SortedSet<String> taken = new TreeSet<>();
         if (positions != null && !positions.isEmpty()) {
             for (String position : positions.split(",", -1)) {
@@ -104,25 +106,24 @@ class RedisHolds implements HoldStrategy {
             }
         }
         if (!taken.isEmpty()) {
-            return new Claimed(keys, owner + attempt, taken, claim -> taken);
+            return new Refused(taken);
         }
         try {
-            Attempt next = database.begin(customer, event, seats);
-            return new Claimed(keys, owner + attempt, next.taken(), next);
+            return new Claimed(event, owner + attempt, database.begin(customer, event, seats), seats);
         } catch (RuntimeException e) {
-            settle(keys, owner + attempt, Duration.ZERO);
+            giveBack(event, names, owner + attempt);
             throw e;
         }
     }
 
-    /** Without this others would have to wait until the hold would have ended. */
+    /** If Redis does not hear this, others have to wait until the claim is over. */
     @Override
     public void givenBack(UUID event, Collection<String> seats) {
         ask(() -> redis.delete(keys(event, List.copyOf(seats))), 0L);
     }
 
-    private void settle(List<String> keys, String claim, Duration left) {
-        ask(() -> redis.execute(SETTLE, keys, claim, String.valueOf(Math.max(0, left.toMillis()))), 0L);
+    private void giveBack(UUID event, List<String> seats, String claim) {
+        ask(() -> redis.execute(GIVE_BACK, keys(event, seats), claim), 0L);
     }
 
     private <T> T ask(Supplier<T> question, T otherwise) {
@@ -151,38 +152,47 @@ class RedisHolds implements HoldStrategy {
         return seats.stream().map(seat -> "seat:{" + event + "}:" + seat).toList();
     }
 
+    /** Refused by Redis alone. Nothing was claimed. */
+    private record Refused(SortedSet<String> taken) implements Attempt {
+        @Override
+        public SortedSet<String> take(Claim claim) {
+            return taken;
+        }
+    }
+
     private final class Claimed implements Attempt {
 
-        private final List<String> keys;
+        private final UUID event;
         private final String claim;
-        private final SortedSet<String> taken;
         private final Attempt next;
+        private final SortedSet<String> free;
 
-        Claimed(List<String> keys, String claim, SortedSet<String> taken, Attempt next) {
-            this.keys = keys;
+        Claimed(UUID event, String claim, Attempt next, SortedSet<String> seats) {
+            this.event = event;
             this.claim = claim;
-            this.taken = taken;
             this.next = next;
+            this.free = new TreeSet<>(seats);
+            free.removeAll(next.taken());
         }
 
         @Override
         public SortedSet<String> taken() {
+            return next.taken();
+        }
+
+        @Override
+        public SortedSet<String> take(Claim wanted) {
+            SortedSet<String> taken = next.take(wanted);
+            free.removeAll(taken);
             return taken;
         }
 
-        @Override
-        public SortedSet<String> take(Claim seats) {
-            return next.take(seats);
-        }
-
-        @Override
-        public void succeeded(Duration left) {
-            settle(keys, claim, left);
-        }
-
+        /** The claims on seats that others have stay, and tell the next customers. */
         @Override
         public void failed() {
-            settle(keys, claim, Duration.ZERO);
+            if (!free.isEmpty()) {
+                giveBack(event, List.copyOf(free), claim);
+            }
         }
     }
 }

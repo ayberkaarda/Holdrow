@@ -1,6 +1,5 @@
 package dev.holdrow.holds;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,7 +22,7 @@ interface HoldStrategy {
     /** Seats that were held or sold are free again. The change is committed. */
     default void givenBack(UUID event, Collection<String> seats) {}
 
-    /** One customer who wants seats. After {@link #take} either {@link #succeeded} or {@link #failed} is called. */
+    /** One customer who wants seats. */
     interface Attempt {
 
         /** Seats that somebody else has as far as one can see now. If there are any, nothing more is tried. */
@@ -39,10 +38,7 @@ interface HoldStrategy {
          */
         SortedSet<String> take(Claim claim);
 
-        /** The transaction is committed and the seats are held for this time. */
-        default void succeeded(Duration left) {}
-
-        /** No seats were taken, or nobody knows. */
+        /** Called if no new hold came out of this, or if nobody knows. */
         default void failed() {}
     }
 }

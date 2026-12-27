@@ -7,7 +7,6 @@ import dev.holdrow.domain.SeatSelection;
 import dev.holdrow.web.ApiException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -85,10 +84,7 @@ class HoldService {
             }
             throw e;
         }
-        if (result.isNew()) {
-            attempt.succeeded(
-                    Duration.between(result.hold().now(), result.hold().expiresAt()));
-        } else {
+        if (!result.isNew()) {
             attempt.failed();
         }
         if (result.isNew()) {

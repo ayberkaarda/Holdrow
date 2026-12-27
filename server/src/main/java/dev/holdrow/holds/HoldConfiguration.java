@@ -14,7 +14,10 @@ class HoldConfiguration {
         REDIS
     }
 
-    /** All instances of the service should use the same one, but it is safe if they do not. */
+    /**
+     * Instances with different strategies sell no seat twice. But one with Redis does not hear what the others give back,
+     * and refuses it for three seconds.
+     */
     @Bean
     @Primary
     HoldStrategy strategy(
