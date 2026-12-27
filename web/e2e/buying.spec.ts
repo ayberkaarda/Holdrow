@@ -24,7 +24,7 @@ test('keeps the seats when a card is declined, and takes another card', async ({
   await shop.hold((await newShow()).id, 12, 13);
   await shop.link('Continue to payment').click();
   await shop.pay('card_declined');
-  await expect(shop.heading('The card was declined')).toBeVisible();
+  await expect(shop.heading('The card was declined')).toBeFocused();
   await expect(page.getByRole('timer')).toBeVisible();
   await page.reload();
   await expect(shop.heading('The card was declined')).toBeVisible();
@@ -82,6 +82,60 @@ test('holds the seats once when the answer gets lost', async ({ shop, page }) =>
   expect(requests).toBe(2);
 });
 
+test('never calls the own seats taken while the answer is slow', async ({ shop, page }) => {
+  const show = await newShow();
+  await shop.signIn(`/events/${show.id}/seats`);
+  await page.route('**/holds', async (route) => {
+    const response = await route.fetch();
+    // Long enough for a look at the seats in between.
+    await new Promise((resolve) => setTimeout(resolve, 6_000));
+    await route.fulfill({ response });
+  });
+  await shop.seat('G', 12).click();
+  await shop.button('Hold 1 seat').click();
+  await page.waitForResponse('**/availability');
+  await expect(shop.button('Holding 1 seat')).toBeVisible();
+  await expect(page.getByText('Someone else just took')).toHaveCount(0);
+  await expect(page.getByRole('timer')).toBeVisible();
+});
+
+test('finds the own hold when every answer got lost', async ({ shop, page }) => {
+  const show = await newShow();
+  await shop.signIn(`/events/${show.id}/seats`);
+  await page.route('**/holds', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await shop.seat('G', 12).click();
+  await shop.button('Hold 1 seat').click();
+  await expect(page.getByRole('timer')).toBeVisible({ timeout: 20_000 });
+});
+
+test('says so when other seats are held already', async ({ shop, page }) => {
+  const show = await newShow();
+  await shop.signIn(`/events/${show.id}/seats`);
+  await shop.seat('G', 12).click();
+  await call('POST', `/events/${show.id}/holds`, shop.name, { seats: ['H1', 'H2'] });
+  await shop.button('Hold 1 seat').click();
+  await expect(shop.heading(/^Your 2 seats are held/)).toBeVisible();
+  await expect(page.getByText('You held these before.')).toBeVisible();
+});
+
+test('shows what is true now after going back', async ({ shop, page }) => {
+  await shop.hold((await newShow()).id, 12);
+  await shop.link('Continue to payment').click();
+  await expect(shop.heading('How do you want to pay?')).toBeVisible();
+  await page.goBack();
+  await expect(shop.heading(/^Your seat is held/)).toBeVisible();
+  await shop.link('Continue to payment').click();
+  await shop.pay('card_ok');
+  await shop.link('See my tickets').click();
+  await expect(shop.heading('My tickets')).toBeVisible();
+  await page.goBack();
+  await expect(shop.heading('The seat is yours')).toBeVisible();
+  await expect(shop.button(/^Pay €/)).toHaveCount(0);
+});
+
 test('releases seats after asking', async ({ shop, page }) => {
   const show = await newShow();
   await shop.hold(show.id, 12, 13);
@@ -91,6 +145,7 @@ test('releases seats after asking', async ({ shop, page }) => {
   await expect(page.getByRole('timer')).toBeVisible();
   await shop.button(/^Release/).click();
   await dialog.getByRole('button', { name: 'Release 2 seats' }).click();
+  await expect(shop.heading('Seats released')).toBeFocused();
   await expect(page.getByRole('timer')).toHaveCount(0);
   const { held } = await call<{ held: string[] }>('GET', `/events/${show.id}/availability`);
   expect(held).toEqual([]);

@@ -24,6 +24,13 @@ test('chooses and holds seats with the keyboard alone', async ({ shop, page }) =
   await expect(shop.button('Hold 2 seats')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('timer')).toBeVisible();
+  await expect(shop.heading(/^Your 2 seats are held/)).toBeFocused();
+
+  await shop.link('Continue to payment').focus();
+  await page.keyboard.press('Enter');
+  await shop.button(/^Pay €/).focus();
+  await page.keyboard.press('Enter');
+  await expect(shop.heading('The seats are yours')).toBeFocused();
 });
 
 test('does not lose the focus when somebody takes the seat under it', async ({ shop, page }) => {

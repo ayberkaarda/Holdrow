@@ -34,7 +34,7 @@ test('only the paths of the shop lead to the service', async ({ page, baseURL })
     });
     expect(answer.status()).toBe(404);
   }
-  expect((await page.request.get('/api/v1/%2e%2e/actuator/health')).status()).toBe(404);
+  expect((await page.request.get('/api/v1/..%2Factuator%2Fhealth')).status()).toBe(404);
 });
 
 test('asks to sign in again when the session is over', async ({ shop, page, context }) => {
@@ -47,6 +47,21 @@ test('asks to sign in again when the session is over', async ({ shop, page, cont
   await page.getByLabel('Your name').fill(shop.name);
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
   // The seat is still chosen.
+  await shop.button('Hold 1 seat').click();
+  await expect(page.getByRole('timer')).toBeVisible();
+});
+
+test('goes on after signing in in another tab', async ({ shop, page, context }) => {
+  const show = await newShow();
+  await page.goto(`/events/${show.id}/seats`);
+  await shop.seat('G', 12).click();
+  const other = await context.newPage();
+  await other.goto('/sign-in');
+  await other.getByLabel('Your name').fill(shop.name);
+  await other.getByRole('main').getByRole('button', { name: 'Sign in' }).click();
+  await other.waitForURL('**/');
+  await shop.button('Hold 1 seat').click();
+  await expect(shop.link(shop.name)).toBeVisible();
   await shop.button('Hold 1 seat').click();
   await expect(page.getByRole('timer')).toBeVisible();
 });
