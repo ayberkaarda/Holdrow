@@ -2,7 +2,7 @@
   "openapi" : "3.1.0",
   "info" : {
     "title" : "Holdrow API",
-    "description" : "Events, seats and holds. Everybody may look; holding seats needs an access token. Amounts are in the smallest unit of the currency.",
+    "description" : "Events, seats, holds and purchases. Everybody may look; holding seats needs an access token. Amounts are in the smallest unit of the currency.",
     "version" : "v1"
   },
   "servers" : [
@@ -39,6 +39,98 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Venue"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/purchases/{purchase}/cancel" : {
+      "post" : {
+        "tags" : [
+          "purchase-controller"
+        ],
+        "operationId" : "cancel",
+        "parameters" : [
+          {
+            "name" : "purchase",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Purchase"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/holds/{hold}/purchase" : {
+      "post" : {
+        "tags" : [
+          "purchase-controller"
+        ],
+        "operationId" : "pay",
+        "parameters" : [
+          {
+            "name" : "hold",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Purchase"
                 }
               }
             }
@@ -189,12 +281,97 @@
         }
       }
     },
+    "/v1/purchases" : {
+      "get" : {
+        "tags" : [
+          "purchase-controller"
+        ],
+        "operationId" : "latest",
+        "parameters" : [
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 20,
+              "maximum" : 100,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseList"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/purchases/{purchase}" : {
+      "get" : {
+        "tags" : [
+          "purchase-controller"
+        ],
+        "operationId" : "find",
+        "parameters" : [
+          {
+            "name" : "purchase",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Purchase"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/holds/{hold}" : {
       "get" : {
         "tags" : [
           "hold-controller"
         ],
-        "operationId" : "find",
+        "operationId" : "find_1",
         "parameters" : [
           {
             "name" : "hold",
@@ -524,6 +701,114 @@
           "name"
         ]
       },
+      "Purchase" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "eventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "holdId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [
+              "PAYING",
+              "CANCELLING",
+              "REFUNDING",
+              "CONFIRMED",
+              "FAILED",
+              "REFUNDED"
+            ]
+          },
+          "reason" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "enum" : [
+              "DECLINED",
+              "TIME_IS_OVER",
+              "SEATS_ARE_GONE",
+              "CANCELLED_BY_CUSTOMER"
+            ]
+          },
+          "totalMinor" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "payBy" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "seats" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "tickets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Ticket"
+            }
+          }
+        },
+        "required" : [
+          "createdAt",
+          "currency",
+          "eventId",
+          "holdId",
+          "id",
+          "payBy",
+          "reason",
+          "seats",
+          "state",
+          "tickets",
+          "totalMinor"
+        ]
+      },
+      "Ticket" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "seat" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "seat"
+        ]
+      },
+      "PayRequest" : {
+        "type" : "object",
+        "properties" : {
+          "paymentMethod" : {
+            "type" : "string",
+            "pattern" : "[A-Za-z0-9_-]{1,200}"
+          }
+        },
+        "required" : [
+          "paymentMethod"
+        ]
+      },
       "CreateEventRequest" : {
         "type" : "object",
         "properties" : {
@@ -756,6 +1041,8 @@
             "type" : "string",
             "enum" : [
               "ACTIVE",
+              "PAYING",
+              "COMPLETED",
               "RELEASED",
               "EXPIRED"
             ]
@@ -791,6 +1078,20 @@
           "seats",
           "state",
           "totalMinor"
+        ]
+      },
+      "PurchaseList" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Purchase"
+            }
+          }
+        },
+        "required" : [
+          "items"
         ]
       },
       "EventList" : {
