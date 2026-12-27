@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Reads the committed lock files, so it sees exactly what the build uses.
+      # Reads the committed lock files, so it sees exactly what the programs and tests use.
       - name: Scan dependencies for known vulnerabilities
         run: >
           docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.8.1

@@ -59,7 +59,7 @@ erDiagram
     }
 ```
 
-The service connects with a role that can neither delete anything nor change prices, halls or the end of a hold. Another role owns the schema and is only used by the container that migrates it.
+The service connects with a role that can neither delete anything nor change prices, halls or the end of a hold. A trigger refuses to take a seat from a hold that has not ended. Another role owns the schema and is only used by the container that migrates it.
 
 ## Holding seats
 
@@ -92,6 +92,7 @@ sequenceDiagram
 | Tidying up is late or stands still | A hold that is over counts as free for the next customer | `HoldTest` |
 | A mistake in the service tries to give a seat away twice | The database refuses | `HoldTest` |
 | Too many requests for the database | `503` with code `busy` after a few seconds, nothing was changed | not tested under load yet |
+| The identity provider does not answer | Known keys are used for another hour. Without them `503` with code `unavailable` | `SecurityTest` checks that made-up keys do not flood the provider |
 
 ## Phases
 
