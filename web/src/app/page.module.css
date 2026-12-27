@@ -1,0 +1,152 @@
+.shows {
+  border-radius: 18px;
+  background: #fff;
+}
+
+.shows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.show {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  align-items: baseline;
+  padding: 20px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.shows li:first-child .show {
+  border-radius: 18px 18px 0 0;
+}
+
+.shows li:last-child .show {
+  border-radius: 0 0 18px 18px;
+}
+
+.shows li:only-child .show {
+  border-radius: 18px;
+}
+
+.name {
+  font-size: 30px;
+  line-height: 1.05;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.name[data-size='longer'] {
+  font-size: 24px;
+  letter-spacing: -0.025em;
+}
+
+.name[data-size='longest'] {
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.facts {
+  grid-column: 1 / 3;
+  grid-row: 2;
+  color: var(--soft);
+}
+
+.facts > span {
+  display: block;
+}
+
+.price {
+  grid-column: 2;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.state {
+  grid-column: 1 / 3;
+  color: var(--soft);
+}
+
+.state > span {
+  display: block;
+}
+
+.state[data-state='OPEN'] > :first-child {
+  font-weight: 600;
+  color: var(--action);
+}
+
+.show[data-closed] .name {
+  color: var(--soft);
+}
+
+.none {
+  font-size: 19px;
+}
+
+@media (min-width: 700px) {
+  .shows {
+    border-radius: 20px;
+  }
+
+  .show {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(110px, auto);
+    grid-template-rows: auto 1fr;
+    gap: 14px 32px;
+    padding: 32px 30px;
+  }
+
+  .shows li:first-child .show {
+    border-radius: 20px 20px 0 0;
+  }
+
+  .shows li:last-child .show {
+    border-radius: 0 0 20px 20px;
+  }
+
+  .shows li:only-child .show {
+    border-radius: 20px;
+  }
+
+  .facts {
+    grid-column: 1;
+  }
+
+  .state {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .price {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    font-size: 21px;
+    letter-spacing: -0.015em;
+  }
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .name {
+    font-size: 40px;
+    letter-spacing: -0.042em;
+  }
+
+  .name[data-size='longer'] {
+    font-size: 30px;
+  }
+
+  .name[data-size='longest'] {
+    font-size: 24px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .show:hover .name {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+}

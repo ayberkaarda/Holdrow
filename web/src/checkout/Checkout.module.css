@@ -1,0 +1,141 @@
+.cards {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.cards label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  cursor: pointer;
+}
+
+.cards label + label::before {
+  position: absolute;
+  inset: 0 16px auto;
+  border-top: 1px solid var(--line);
+  content: '';
+}
+
+.cards input {
+  flex: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 1.5px solid #6e868a;
+  border-radius: 50%;
+  background: #fff;
+  cursor: inherit;
+}
+
+.cards input:checked {
+  border: 7px solid var(--action);
+}
+
+.cards:disabled label {
+  cursor: default;
+}
+
+.cards:disabled {
+  opacity: 0.7;
+}
+
+.card {
+  flex: 1;
+  min-width: 0;
+}
+
+.card strong {
+  display: block;
+  font-weight: 600;
+}
+
+.card span {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.cards code {
+  display: none;
+}
+
+.declined {
+  display: flex;
+  gap: 12px;
+}
+
+.alert {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  color: var(--alert);
+}
+
+.long {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cards:not(:disabled) label:hover input:not(:checked) {
+    border-color: var(--action);
+  }
+}
+
+@media (min-width: 700px) {
+  .cards {
+    padding: 8px 0;
+    border-radius: 20px;
+  }
+
+  .cards label {
+    gap: 18px;
+    padding: 16px 30px;
+  }
+
+  .cards label + label::before {
+    inset-inline: 30px;
+  }
+
+  .card strong {
+    font-size: 17px;
+  }
+
+  .card span {
+    font-size: 15px;
+  }
+
+  .cards code {
+    display: block;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--soft);
+  }
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .short {
+    display: none;
+  }
+
+  .long {
+    display: inline;
+  }
+
+  .alert {
+    width: 30px;
+    height: 30px;
+    margin-top: 2px;
+  }
+}
