@@ -159,6 +159,10 @@ class HoldService {
             }
             return first;
         });
+        if (!Boolean.TRUE.equals(ended) && find(customer, hold).state() == Hold.State.PAYING) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "payment_running", "The seats are being paid for. Wait for the result.");
+        }
         if (Boolean.TRUE.equals(ended)) {
             released.increment();
         }

@@ -50,7 +50,7 @@ class HoldStore {
     /**
      * Adds an active hold. If the customer is just getting another one for the event, this waits for it.
      *
-     * @return empty if the customer has one that is still active
+     * @return empty if the customer has one that has not ended
      */
     Optional<UUID> add(UUID event, String customer, Collection<String> seats, Instant until) {
         jdbc.sql("""
@@ -60,7 +60,7 @@ class HoldStore {
                         """).param("event", event).param("customer", customer).update();
         Optional<UUID> added = jdbc.sql("""
                         insert into seat_hold (event_id, customer, expires_at) values (:event, :customer, :until)
-                        on conflict (event_id, customer) where state = 'ACTIVE' do nothing returning id
+                        on conflict (event_id, customer) where state in ('ACTIVE', 'PAYING') do nothing returning id
                         """)
                 .param("event", event)
                 .param("customer", customer)
@@ -89,8 +89,8 @@ class HoldStore {
 
     Optional<Hold> active(String customer, UUID event) {
         return jdbc.sql(HOLD + """
-                         where h.event_id = :event and h.customer = :customer and h.state = 'ACTIVE'
-                           and h.expires_at > statement_timestamp()
+                         where h.event_id = :event and h.customer = :customer
+                           and (h.state = 'PAYING' or (h.state = 'ACTIVE' and h.expires_at > statement_timestamp()))
                         """)
                 .param("event", event)
                 .param("customer", customer)
@@ -114,6 +114,52 @@ class HoldStore {
                 rs.getString("currency"),
                 rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("now", OffsetDateTime.class).toInstant());
+    }
+
+    /** Holds back everybody else who wants to change the hold. */
+    void lock(UUID hold) {
+        jdbc.sql("select id from seat_hold where id = :hold for no key update")
+                .param("hold", hold)
+                .query(UUID.class)
+                .optional();
+    }
+
+    List<String> seats(UUID hold) {
+        return jdbc.sql("select seat_id from seat_hold_seat where hold_id = :hold")
+                .param("hold", hold)
+                .query(String.class)
+                .list();
+    }
+
+    UUID event(UUID hold) {
+        return jdbc.sql("select event_id from seat_hold where id = :hold")
+                .param("hold", hold)
+                .query(UUID.class)
+                .single();
+    }
+
+    boolean startPaying(UUID hold) {
+        return jdbc.sql("""
+                                update seat_hold set state = 'PAYING'
+                                 where id = :hold and state = 'ACTIVE' and expires_at > statement_timestamp()
+                                """).param("hold", hold).update() == 1;
+    }
+
+    /** The seats are sold, also if paying had stopped or the time was over. */
+    void complete(UUID hold) {
+        jdbc.sql("update seat_hold set state = 'COMPLETED', ended_at = statement_timestamp() where id = :hold")
+                .param("hold", hold)
+                .update();
+    }
+
+    /** Active again if there is time left. */
+    void stopPaying(UUID hold) {
+        jdbc.sql("""
+                        update seat_hold
+                           set state = case when expires_at > statement_timestamp() then 'ACTIVE' else 'EXPIRED' end,
+                               ended_at = case when expires_at > statement_timestamp() then null else expires_at end
+                         where id = :hold and state = 'PAYING'
+                        """).param("hold", hold).update();
     }
 
     /** Ends an active hold early. Returns false if it had ended. */
