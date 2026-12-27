@@ -20,6 +20,38 @@ services:
       timeout: 3s
       retries: 30
 
+  # One broker for demos. Not published on the host.
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xmx384m
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      start_period: 40s
+      retries: 20
+
+  # Creates the topic and exits. Harmless to run again.
+  topics:
+    image: apache/kafka:4.4.0
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092"]
+    command: ["--create", "--if-not-exists", "--topic", "holdrow.purchases", "--partitions", "6"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   # Applies the migrations and exits. Only this container knows the password of the schema owner.
   migrate:
     image: holdrow-server
@@ -68,12 +100,15 @@ services:
       HOLDROW_ISSUER: http://sandbox:8070
       HOLDROW_JWKS: http://sandbox:8070/jwks
       HOLDROW_PAYMENTS: http://sandbox:8070
+      HOLDROW_KAFKA: kafka:9092
       HOLDROW_PAYMENTS_SECRET: ${HOLDROW_PAYMENTS_SECRET:-payments-change-me-0123456789abcdef}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
       - "127.0.0.1:${HOLDROW_PORT:-8080}:8080"
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      topics:
         condition: service_completed_successfully
       sandbox:
         condition: service_healthy
@@ -99,3 +134,4 @@ services:
 
 volumes:
   pgdata:
+  kafkadata:
