@@ -10,6 +10,7 @@ import { session } from '@/server/session';
 import { settings } from '@/server/settings';
 import { Bar } from '@/ui/Bar';
 import { FailedPage } from '@/ui/FailedPage';
+import { Fresh } from '@/ui/Fresh';
 
 export const metadata: Metadata = { title: 'Tickets' };
 
@@ -31,11 +32,13 @@ export default async function TicketPage({ params }: { params: Promise<{ purchas
   }
   const mine = new Set(bought.data.seats);
   return (
-    <PurchaseView
-      bar={<Bar />}
-      show={showOf(found.data, settings.zone)}
-      seats={hallOf(map.data).seats.filter((seat) => mine.has(seat.id))}
-      start={bought.data}
-    />
+    <Fresh made={new Date().toISOString()}>
+      <PurchaseView
+        bar={<Bar />}
+        show={showOf(found.data, settings.zone)}
+        seats={hallOf(map.data).seats.filter((seat) => mine.has(seat.id))}
+        start={bought.data}
+      />
+    </Fresh>
   );
 }

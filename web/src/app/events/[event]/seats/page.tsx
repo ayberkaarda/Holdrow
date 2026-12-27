@@ -9,6 +9,7 @@ import { session } from '@/server/session';
 import { settings } from '@/server/settings';
 import { Bar } from '@/ui/Bar';
 import { FailedPage } from '@/ui/FailedPage';
+import { Fresh } from '@/ui/Fresh';
 
 interface Props {
   params: Promise<{ event: string }>;
@@ -57,19 +58,21 @@ export default async function SeatsPage({ params }: Props) {
     }
   }
   return (
-    <Seats
-      // Signing in as somebody else, or getting a new pass, starts again.
-      key={`${customer?.name ?? ''} ${pass?.until ?? ''}`}
-      bar={<Bar />}
-      show={show}
-      map={map.data}
-      start={{
-        seats: now.data,
-        hold: held,
-        tickets: bought?.ok ? ticketsFor(id, bought.data) : 0,
-        pass,
-        isSignedIn: customer !== null,
-      }}
-    />
+    <Fresh made={now.data.asOf}>
+      <Seats
+        // Signing in as somebody else, or getting a new pass, starts again.
+        key={`${customer?.name ?? ''} ${pass?.until ?? ''}`}
+        bar={<Bar />}
+        show={show}
+        map={map.data}
+        start={{
+          seats: now.data,
+          hold: held,
+          tickets: bought?.ok ? ticketsFor(id, bought.data) : 0,
+          pass,
+          isSignedIn: customer !== null,
+        }}
+      />
+    </Fresh>
   );
 }

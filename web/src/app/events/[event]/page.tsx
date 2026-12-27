@@ -8,6 +8,7 @@ import { session } from '@/server/session';
 import { settings } from '@/server/settings';
 import { Bar } from '@/ui/Bar';
 import { FailedPage } from '@/ui/FailedPage';
+import { Fresh } from '@/ui/Fresh';
 
 interface Props {
   params: Promise<{ event: string }>;
@@ -44,14 +45,16 @@ export default async function WaitingRoom({ params }: Props) {
   }
   const all = map.ok ? map.data.length : null;
   return (
-    <Line
-      bar={<Bar />}
-      show={show}
-      perMinute={show.admittedPerMinute}
-      start={place?.data ?? null}
-      isSignedIn={customer !== null}
-      seats={all === null ? null : { all, free: all - now.data.held.length - now.data.sold.length }}
-      now={now.data.asOf}
-    />
+    <Fresh made={now.data.asOf}>
+      <Line
+        bar={<Bar />}
+        show={show}
+        perMinute={show.admittedPerMinute}
+        start={place?.data ?? null}
+        isSignedIn={customer !== null}
+        seats={all === null ? null : { all, free: all - now.data.held.length - now.data.sold.length }}
+        now={now.data.asOf}
+      />
+    </Fresh>
   );
 }

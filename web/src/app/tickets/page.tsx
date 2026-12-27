@@ -15,6 +15,7 @@ import { settings } from '@/server/settings';
 import { Big } from '@/ui/Big';
 import { ButtonLink } from '@/ui/Button';
 import { FailedPage } from '@/ui/FailedPage';
+import { Fresh } from '@/ui/Fresh';
 import { Page } from '@/ui/Page';
 import { Refresh } from '@/ui/Refresh';
 import css from './tickets.module.css';
@@ -48,24 +49,26 @@ export default async function Tickets() {
   const earlier = list.data.filter((purchase) => !current.includes(purchase));
   return (
     <Page>
-      <Big title="My tickets" isLong>
-        {current.length === 0 &&
-          (earlier.length > 0 ? 'You have no tickets at the moment.' : 'You have no tickets yet.')}
-      </Big>
-      {current.length > 0 ? (
-        <List purchases={current} events={events} label="Tickets" />
-      ) : (
-        <div>
-          <ButtonLink href="/">See the shows</ButtonLink>
-        </div>
-      )}
-      {earlier.length > 0 && (
-        <section className={css.earlier}>
-          <h2>Not paid or paid back</h2>
-          <List purchases={earlier} events={events} label="Not paid or paid back" />
-        </section>
-      )}
-      {current.some(isUnderWay) && <Refresh />}
+      <Fresh made={new Date().toISOString()}>
+        <Big title="My tickets" isLong>
+          {current.length === 0 &&
+            (earlier.length > 0 ? 'You have no tickets at the moment.' : 'You have no tickets yet.')}
+        </Big>
+        {current.length > 0 ? (
+          <List purchases={current} events={events} label="Tickets" />
+        ) : (
+          <div>
+            <ButtonLink href="/">See the shows</ButtonLink>
+          </div>
+        )}
+        {earlier.length > 0 && (
+          <section className={css.earlier}>
+            <h2>Not paid or paid back</h2>
+            <List purchases={earlier} events={events} label="Not paid or paid back" />
+          </section>
+        )}
+        {current.some(isUnderWay) && <Refresh />}
+      </Fresh>
     </Page>
   );
 }

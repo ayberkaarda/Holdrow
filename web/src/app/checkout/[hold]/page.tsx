@@ -11,6 +11,7 @@ import { session } from '@/server/session';
 import { settings } from '@/server/settings';
 import { Bar } from '@/ui/Bar';
 import { FailedPage } from '@/ui/FailedPage';
+import { Fresh } from '@/ui/Fresh';
 
 export const metadata: Metadata = { title: 'Payment' };
 
@@ -33,11 +34,13 @@ export default async function CheckoutPage({ params }: { params: Promise<{ hold:
   }
   const mine = new Set(held.data.seats.map((seat) => seat.id));
   return (
-    <Checkout
-      bar={<Bar />}
-      show={showOf(found.data, settings.zone)}
-      seats={hallOf(map.data).seats.filter((seat) => mine.has(seat.id))}
-      start={{ hold: held.data, purchase: purchaseOf(id, bought.data) }}
-    />
+    <Fresh made={held.data.now}>
+      <Checkout
+        bar={<Bar />}
+        show={showOf(found.data, settings.zone)}
+        seats={hallOf(map.data).seats.filter((seat) => mine.has(seat.id))}
+        start={{ hold: held.data, purchase: purchaseOf(id, bought.data) }}
+      />
+    </Fresh>
   );
 }

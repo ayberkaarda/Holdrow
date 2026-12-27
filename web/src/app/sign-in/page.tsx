@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { localPath, type SignInNote } from '@/lib/sign-in';
 import { session } from '@/server/session';
 import { Alert } from '@/ui/Alert';
@@ -25,6 +26,10 @@ export default async function SignIn({ searchParams }: Props) {
   const customer = await session();
   const words = typeof note === 'string' && note in NOTES ? NOTES[note as SignInNote] : null;
   const isAgain = note === 'again';
+  if (customer && !isAgain && typeof next === 'string') {
+    // They signed in in another tab, and want to go on here.
+    redirect(localPath(next));
+  }
   return (
     <Page>
       {customer && !isAgain ? (
