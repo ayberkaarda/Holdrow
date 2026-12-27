@@ -27,13 +27,15 @@ A separate run changes the database schema, with the credentials of the owner ro
 | `HOLDROW_INSTANCE` | host name | Tells the metrics of several instances apart |
 | `HOLDROW_TRACE_SAMPLING` | 1.0 | Share of requests that are traced. Lower it under load |
 
+The shop has settings of its own, see [web/README.md](../web/README.md). It tells the service the address of each customer, so the service needs `HOLDROW_FORWARD_HEADERS=native` behind it.
+
 ## Seeing what happens
 
 ```sh
 HOLDROW_TELEMETRY=true docker compose --profile observability up --build --wait
 ```
 
-Grafana is on http://localhost:3000 with a dashboard named Holdrow. Every step with the payment provider is a trace with the ID of the purchase. Containers log JSON in the Elastic Common Schema.
+Grafana is on http://localhost:3001 with a dashboard named Holdrow. Every step with the payment provider is a trace with the ID of the purchase. Containers log JSON in the Elastic Common Schema.
 
 | Metric | Meaning | Look into it when |
 | --- | --- | --- |

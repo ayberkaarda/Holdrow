@@ -13,7 +13,9 @@ Holdrow sells seats for events where thousands of people want the same ones with
 
 ```mermaid
 flowchart LR
-    customer([Customer]) --> server
+    customer([Customer]) --> web[web: the shop]
+    web --> server
+    web -. demo sign-in .-> sandbox
     organizer([Organizer]) --> server
     subgraph holdrow [Holdrow]
         server[server: catalog, holds, purchases, payments, limits, waiting rooms, security]
@@ -32,6 +34,7 @@ flowchart LR
 | --- | --- |
 | `domain` | Sale windows, seat selections, and what follows from an answer of the payment provider. Compiles against the JDK alone |
 | `server` | The service. Its packages have no cycles, which a test checks |
+| `web` | The shop, a Next.js server. Keeps the access token away from the browser ([ADR-0008](adr/0008-the-shop-has-its-own-server.md)) |
 | `sandbox` | A process of its own, because it plays companies that are not part of Holdrow. Never needed in production |
 
 `server` is one deployable program. Nothing so far needs to scale or fail apart from the rest.
