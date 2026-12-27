@@ -1,6 +1,5 @@
 package dev.holdrow.purchases;
 
-import dev.holdrow.catalog.Catalog;
 import dev.holdrow.domain.PaymentStatus;
 import dev.holdrow.domain.PurchaseState;
 import dev.holdrow.domain.PurchaseState.Consequence;
@@ -12,7 +11,6 @@ import dev.holdrow.purchases.PurchaseStore.Task;
 import dev.holdrow.web.ApiException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -41,13 +39,11 @@ class PurchaseService implements PaymentResults {
 
     private final PurchaseStore purchases;
     private final HeldSeats seats;
-    private final Catalog catalog;
     private final Map<PurchaseState, Counter> entered = new EnumMap<>(PurchaseState.class);
 
-    PurchaseService(PurchaseStore purchases, HeldSeats seats, Catalog catalog, MeterRegistry metrics) {
+    PurchaseService(PurchaseStore purchases, HeldSeats seats, MeterRegistry metrics) {
         this.purchases = purchases;
         this.seats = seats;
-        this.catalog = catalog;
         for (PurchaseState state : PurchaseState.values()) {
             entered.put(
                     state,
@@ -85,10 +81,10 @@ class PurchaseService implements PaymentResults {
     /** Gives tickets back, as long as the doors are closed. Doing it again changes nothing. */
     @Transactional
     public Purchase cancel(String customer, UUID id) {
-        Purchase purchase = find(customer, id);
+        find(customer, id);
         Task task = purchases.lock(id).orElseThrow();
         if (task.state() == PurchaseState.CONFIRMED) {
-            if (!Instant.now().isBefore(catalog.event(purchase.eventId()).doorsAt())) {
+            if (task.doorsAreOpen()) {
                 throw new ApiException(HttpStatus.CONFLICT, "too_late", "The doors are open. Tickets stay valid.");
             }
             purchases.voidTickets(id);
@@ -125,7 +121,11 @@ class PurchaseService implements PaymentResults {
         switch (consequence) {
             case NOTHING -> {}
             case SELL_OR_REFUND -> {
-                if (seats.sell(task.hold())) {
+                if (task.isLate() && task.doorsAreOpen()) {
+                    // Nobody can use or return these tickets any more.
+                    seats.stopPaying(task.hold());
+                    change(id, PurchaseState.REFUNDING, Reason.TIME_IS_OVER);
+                } else if (seats.sell(task.hold())) {
                     purchases.addTickets(id);
                     change(id, PurchaseState.CONFIRMED, null);
                 } else {
