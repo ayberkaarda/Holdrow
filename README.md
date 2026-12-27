@@ -2,7 +2,7 @@
 
 A ticket booking backend for sales where thousands of people want the same seats within seconds. No seat is sold twice, several seats are held together or not at all, and a hold ends on time.
 
-Work in progress: catalog, seat inventory, holds and checkout are done. Further hold strategies and the waiting room follow. See [docs/architecture.md](docs/architecture.md) for the plan and [docs/adr](docs/adr) for the decisions.
+Work in progress: catalog, seat inventory, holds and checkout are done. The waiting room, the load report and the shop follow. Three ways to hold seats are built in and [compared](docs/strategies.md). See [docs/architecture.md](docs/architecture.md) for the plan and [docs/adr](docs/adr) for the decisions.
 
 ## Quick start
 

@@ -85,17 +85,23 @@ sequenceDiagram
     participant S as Service
     participant P as PostgreSQL
     C->>S: POST /v1/events/{id}/holds [G12, G13]
+    S->>P: does somebody have one of them?
+    opt yes
+        S-->>C: 409 seats_taken with the names of those seats
+    end
     S->>P: add an active hold for the customer
     Note over P: a unique index allows one per customer and event
-    S->>P: lock G12 and G13 in this order, look which are free
-    alt all are free
-        S->>P: give them to the hold, commit
+    S->>P: give G12 and G13 to the hold, in this order and only if they are still free
+    alt both were free
+        S->>P: commit
         S-->>C: 201 with the end of the hold
-    else somebody has one
+    else somebody was faster
         S->>P: roll back
         S-->>C: 409 seats_taken with the names of those seats
     end
 ```
+
+This is the default. Two other strategies are built in and [compared](strategies.md).
 
 ## Paying
 
@@ -130,6 +136,7 @@ All states and the reasons are in [ADR-0004](adr/0004-checkout-is-a-stored-saga.
 | Overlapping seats in any order | Everybody locks in the same order, so nobody waits in a circle | `HoldRaceTest` |
 | A client sends its request twice | The second one returns the same hold | `HoldTest`, `HoldRaceTest` |
 | A customer opens two tabs to get more seats | One hold per customer and event, enforced by an index | `HoldRaceTest` |
+| Redis stops, forgets everything or was never there | Only for the strategy that uses it: the database decides alone, nobody waits long | `RedisFailureTest`, `RedisNeverThereTest` |
 | Tidying up is late or stands still | A hold that is over counts as free for the next customer | `HoldTest` |
 | A mistake in the service tries to give a seat away twice | The database refuses | `HoldTest` |
 | The provider fails before or after it took the money | The same payment is sent again until there is an answer | `CheckoutTest` |
