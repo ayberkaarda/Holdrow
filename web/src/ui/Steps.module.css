@@ -1,0 +1,71 @@
+.steps {
+  display: grid;
+  gap: 18px;
+  padding: 22px 20px;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--soft);
+}
+
+.steps li[data-state='now'] {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.steps svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.steps path {
+  fill: none;
+  stroke: #6e868a;
+  stroke-width: 1.5;
+}
+
+.steps [data-state='done'] path {
+  fill: var(--seat);
+  stroke: var(--seat);
+}
+
+.steps [data-state='now'] path {
+  fill: var(--turquoise);
+  stroke: var(--turquoise);
+  animation: wait 1600ms ease-in-out infinite alternate;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (min-width: 700px) {
+  .steps {
+    max-width: 620px;
+    padding: 28px 30px;
+    border-radius: 20px;
+    font-size: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps [data-state='now'] path {
+    animation: none;
+  }
+}

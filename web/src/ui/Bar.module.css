@@ -1,0 +1,67 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.home {
+  flex: none;
+  margin: -12px 0;
+  padding: 12px 0;
+  border-radius: 6px;
+}
+
+.links {
+  display: flex;
+  gap: 20px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.links a {
+  flex: none;
+  margin: -12px 0;
+  padding: 12px 0;
+  border-radius: 6px;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.links .name {
+  flex: 0 1 auto;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .links {
+    gap: 28px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .links .name {
+    max-width: 260px;
+  }
+}

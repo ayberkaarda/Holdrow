@@ -1,0 +1,17 @@
+.logo {
+  display: block;
+  width: 108px;
+  height: 19.53px;
+  fill: var(--petrol);
+}
+
+.bar {
+  fill: var(--turquoise);
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .logo {
+    width: 140px;
+    height: 25.32px;
+  }
+}

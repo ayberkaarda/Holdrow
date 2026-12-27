@@ -1,0 +1,176 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.top {
+  flex: none;
+  padding: 14px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left));
+  background: #fff;
+}
+
+.show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-top: 16px;
+}
+
+.name {
+  min-width: 0;
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.name[data-size='long'] {
+  font-size: 26px;
+}
+
+.name[data-size='longer'] {
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.name[data-size='longest'] {
+  font-size: 18px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.long {
+  display: none;
+  color: var(--soft);
+}
+
+.short {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--soft);
+}
+
+.main {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  flex: none;
+  padding: 20px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+  box-shadow: 0 -6px 24px rgb(6 42 48 / 7%);
+}
+
+/* On a low screen the panel would hide what it is about. */
+@media (max-height: 600px) {
+  .side {
+    position: static;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .side {
+    box-shadow: inset 0 2px 0 var(--ink);
+  }
+}
+
+@media (min-width: 700px) {
+  .top {
+    padding-inline: var(--beside);
+  }
+
+  .side {
+    padding-inline: var(--beside);
+  }
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .pane {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) 392px;
+  }
+
+  .top {
+    padding: 30px 40px 0;
+    background: none;
+  }
+
+  .show {
+    justify-content: flex-start;
+    gap: 6px 28px;
+    margin-top: 36px;
+  }
+
+  .name {
+    font-size: 46px;
+    letter-spacing: -0.042em;
+  }
+
+  .name[data-size='long'] {
+    font-size: 46px;
+  }
+
+  .name[data-size='longer'] {
+    font-size: 36px;
+    line-height: 1.05;
+  }
+
+  .name[data-size='longest'] {
+    font-size: 28px;
+    line-height: 1.1;
+  }
+
+  .long {
+    display: block;
+  }
+
+  .short {
+    display: none;
+  }
+
+  .main {
+    padding: 22px 40px 40px;
+  }
+
+  .side {
+    position: static;
+    grid-area: 1 / 2 / 3 / 3;
+    display: flex;
+    flex-direction: column;
+    padding: 40px 40px 36px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* Stays on the screen when the page beside it is longer. */
+  .side > :first-child:last-child {
+    position: sticky;
+    top: 40px;
+    flex: none;
+    min-height: calc(100svh - 76px);
+  }
+}
+
+@media (min-width: 1180px) and (max-width: 1359px) and (pointer: fine) {
+  .pane {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  .side {
+    padding-inline: 30px;
+  }
+}

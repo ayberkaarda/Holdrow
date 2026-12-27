@@ -1,0 +1,45 @@
+/* The middle of a page about one show: something large to read, then a card. */
+.column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px 16px;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (min-width: 700px) {
+  .column {
+    padding: 40px var(--beside);
+  }
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .column {
+    justify-content: center;
+    gap: 40px;
+    padding: 30px 0 20px;
+  }
+
+  @media (max-height: 860px) {
+    .column {
+      gap: 28px;
+      padding-block: 18px 0;
+    }
+  }
+
+  .column > * {
+    max-width: 720px;
+  }
+
+  .column > :first-child {
+    max-width: none;
+  }
+}

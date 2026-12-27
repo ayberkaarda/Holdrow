@@ -1,0 +1,95 @@
+:root {
+  --page: #eff4f4;
+  --ink: #062a30;
+  --soft: #40595d;
+  --petrol: #0b3f47;
+  /* The hold. Draws shapes and is never the colour of text. */
+  --turquoise: #19b5b1;
+  --action: #006c6a;
+  --quiet: #e4eced;
+  --quiet-over: #d3e0e0;
+  --line: #d3e0e0;
+  --alert: #b42318;
+  --alert-over: #8e1a11;
+  --warn: #8a4b00;
+  --link: #0b6e73;
+  --seat: #47696f;
+  /* Beside the one column of a tablet, where lines should not get as long as the screen. */
+  --beside: max(28px, 50% - 360px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--page);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-latin), var(--font-latin-ext), 'Helvetica Neue', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+a,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+a {
+  color: var(--link);
+}
+
+:is(button, a, input, [tabindex]):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+svg text {
+  font-family: inherit;
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  body {
+    line-height: 1.5;
+  }
+}
