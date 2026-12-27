@@ -1,0 +1,98 @@
+.legend {
+  display: grid;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--soft);
+}
+
+.marks,
+.stale {
+  grid-area: 1 / 1;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+}
+
+/* The message takes the place of the marks, so that nothing moves. */
+.marks[data-stale] {
+  visibility: hidden;
+}
+
+.stale {
+  align-self: center;
+  text-align: center;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.marks > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seat {
+  width: 13px;
+  height: 13px;
+}
+
+.dot {
+  width: 7px;
+  height: 13px;
+}
+
+.own {
+  width: 26px;
+  height: 17px;
+}
+
+.long {
+  display: none;
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .legend {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .marks {
+    gap: 10px 30px;
+  }
+
+  .marks > span {
+    gap: 9px;
+  }
+
+  .marks .own + .long {
+    margin-left: -9px;
+  }
+
+  .seat {
+    width: 17px;
+    height: 17px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 17px;
+  }
+
+  .own {
+    width: 34px;
+    height: 22px;
+  }
+
+  .short {
+    display: none;
+  }
+
+  .long {
+    display: inline;
+  }
+}
