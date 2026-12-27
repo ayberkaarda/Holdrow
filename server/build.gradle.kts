@@ -19,6 +19,12 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
+    constraints {
+        // The Kafka client asks for versions with known vulnerabilities. Remove these when it no longer does.
+        runtimeOnly(libs.lz4)
+        runtimeOnly(libs.snappy)
+    }
+
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-kafka")
