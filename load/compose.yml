@@ -1,0 +1,48 @@
+# On top of docker-compose.yml: the same service three times, once for each hold strategy, and k6. See compare.sh.
+services:
+  server-pessimistic: &server
+    image: holdrow-server
+    environment: &environment
+      HOLDROW_DB_URL: jdbc:postgresql://postgres:5432/holdrow
+      HOLDROW_DB_USER: holdrow_app
+      HOLDROW_DB_PASSWORD: ${HOLDROW_DB_APP_PASSWORD:-app-change-me}
+      HOLDROW_ISSUER: http://sandbox:8070
+      HOLDROW_JWKS: http://sandbox:8070/jwks
+      HOLDROW_PAYMENTS: http://sandbox:8070
+      HOLDROW_PAYMENTS_SECRET: ${HOLDROW_PAYMENTS_SECRET:-payments-change-me-0123456789abcdef}
+      HOLDROW_KAFKA: kafka:9092
+      HOLDROW_REDIS: redis://redis:6379
+      HOLDROW_HOLD_STRATEGY: pessimistic
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      topics:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      sandbox:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness | grep -q UP"]
+      interval: 3s
+      timeout: 3s
+      start_period: 60s
+      retries: 20
+
+  server-optimistic:
+    <<: *server
+    environment:
+      <<: *environment
+      HOLDROW_HOLD_STRATEGY: optimistic
+
+  server-redis:
+    <<: *server
+    environment:
+      <<: *environment
+      HOLDROW_HOLD_STRATEGY: redis
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    volumes:
+      - ./load:/load
