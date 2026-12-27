@@ -107,6 +107,25 @@ class RateLimitTest {
         assertThat(answers).containsOnly(401);
     }
 
+    /** Checking a token costs time, also where none is needed. */
+    @Test
+    void tokensThatAreMadeUpAreLimitedEverywhere() throws Exception {
+        for (String path : List.of("/v1/payment-callbacks", "/actuator/health")) {
+            String address = path.startsWith("/v1") ? "10.5.0.1" : "10.5.0.2";
+            assertThat(allowed(answers(
+                            100,
+                            i -> mvc.perform(MockMvcRequestBuilders.post(path)
+                                            .header("Authorization", "Bearer made.up.token")
+                                            .with(sent -> {
+                                                sent.setRemoteAddr(address);
+                                                return sent;
+                                            }))
+                                    .andReturn()
+                                    .getResponse())))
+                    .isBetween(60, 70);
+        }
+    }
+
     private interface Attempt {
         MockHttpServletResponse send(int number) throws Exception;
     }
