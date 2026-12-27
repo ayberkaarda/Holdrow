@@ -132,6 +132,15 @@ class HoldService {
         for (int attempt = 1; ; attempt++) {
             Optional<UUID> added = holds.add(event.id(), customer, selection.seats(), until);
             if (added.isPresent()) {
+                // The new hold keeps other requests of this customer waiting, so nobody buys at the same moment.
+                int tickets = holds.tickets(customer, event.id());
+                if (tickets + selection.seats().size() > event.seatsPerCustomer()) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "purchase_limit",
+                            "You have %d tickets for this event. Each customer can have %d."
+                                    .formatted(tickets, event.seatsPerCustomer()));
+                }
                 return new Result(take(customer, event, selection, added.get(), until, seats), true);
             }
             Optional<Hold> same = sameAsBefore(customer, event, selection);

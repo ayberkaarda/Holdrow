@@ -13,6 +13,11 @@ services:
       HOLDROW_KAFKA: kafka:9092
       HOLDROW_REDIS: redis://redis:6379
       HOLDROW_HOLD_STRATEGY: pessimistic
+      # All customers come from one address and do not think.
+      HOLDROW_LIMIT_ADDRESS: 1000000
+      HOLDROW_LIMIT_ADDRESS_AT_ONCE: 1000000
+      HOLDROW_LIMIT_CUSTOMER: 1000000
+      HOLDROW_LIMIT_CUSTOMER_AT_ONCE: 1000000
     depends_on:
       migrate:
         condition: service_completed_successfully

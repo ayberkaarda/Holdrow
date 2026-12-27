@@ -55,6 +55,14 @@ holdrow:
     issuer: ${HOLDROW_ISSUER:http://localhost:8070}
     keys: ${HOLDROW_JWKS:http://localhost:8070/jwks}
     audience: holdrow
+  limits:
+    # Many people can share one address, for example at work.
+    address:
+      per-second: ${HOLDROW_LIMIT_ADDRESS:50}
+      at-once: ${HOLDROW_LIMIT_ADDRESS_AT_ONCE:200}
+    customer:
+      per-second: ${HOLDROW_LIMIT_CUSTOMER:5}
+      at-once: ${HOLDROW_LIMIT_CUSTOMER_AT_ONCE:40}
   payments:
     url: ${HOLDROW_PAYMENTS:http://localhost:8070}
     # At least 32 characters. The provider signs its callbacks with it.
@@ -77,6 +85,9 @@ holdrow:
 server:
   port: 8080
   shutdown: graceful
+  # Set this to native behind a proxy, or all customers have its address. Tomcat believes the header X-Forwarded-For
+  # only if it comes from a private network.
+  forward-headers-strategy: ${HOLDROW_FORWARD_HEADERS:none}
   error:
     include-message: never
 

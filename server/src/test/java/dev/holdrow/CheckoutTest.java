@@ -190,6 +190,25 @@ class CheckoutTest {
                 .isEqualTo("CONFIRMED");
     }
 
+    /** The limit counts what was bought before. Tickets that were given back do not count. */
+    @Test
+    void nobodyGetsMoreTicketsThanAllowedByBuyingTwice() {
+        String event = api.onSale(1);
+        Client anna = api.customer();
+        String first = anna.pay(anna.hold(event, "A1", "A2", "A3").expect(201).text("id"), "ok")
+                .expect(202)
+                .text("id");
+        settled(anna, first);
+        assertThat(anna.hold(event, "A4", "A5").problem(409)).isEqualTo("purchase_limit");
+        // Nothing is left of the attempt.
+        assertThat(anna.get("/v1/events/" + event + "/holds/mine").status()).isEqualTo(404);
+        String hold = anna.hold(event, "A4").expect(201).text("id");
+        anna.delete("/v1/holds/" + hold).expect(204);
+        anna.post("/v1/purchases/" + first + "/cancel", null).expect(200);
+        anna.hold(event, "A4", "A5").expect(201);
+        api.customer().hold(event, "A6", "A7", "A8", "A9").expect(201);
+    }
+
     @Test
     void ticketsStayValidWhenTheDoorsAreOpen() {
         String event = api.onSale(1);

@@ -54,3 +54,7 @@ call "$anna" POST "/v1/purchases/$bought/cancel" >/dev/null
 expect "a cancelled purchase is refunded" '"state":"REFUNDED"' "$(state_of "$anna" "$bought")"
 expect "the provider knows about it" '"status":"REFUNDED"' \
   "$(curl -fsS "$SANDBOX/payments" | tr '{' '\n' | grep "$bought")"
+# After the refusal Ben still holds the seat. Without this the next run would find it taken.
+hold=$(call "$ben" GET "/v1/events/$event/holds/mine" | sed 's/^{"id":"\([^"]*\)".*/\1/')
+call "$ben" DELETE "/v1/holds/$hold"
+expect "nothing is left behind" '"held":[]' "$(curl -fsS "$API/v1/events/$event/availability")"

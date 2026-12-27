@@ -16,11 +16,12 @@ flowchart LR
     customer([Customer]) --> server
     organizer([Organizer]) --> server
     subgraph holdrow [Holdrow]
-        server[server: catalog, holds, purchases, payments, security]
+        server[server: catalog, holds, purchases, payments, limits, security]
         domain[domain: rules without a framework]
         server --> domain
     end
     server --> postgres[(PostgreSQL)]
+    server -. rate limits, claims .-> redis[(Redis)]
     server -- steps of purchases --> kafka[(Kafka)]
     server -. public keys .-> sandbox[sandbox: stands in for an identity and a payment provider]
     server -- pay, cancel, refund --> sandbox
@@ -136,6 +137,8 @@ All states and the reasons are in [ADR-0004](adr/0004-checkout-is-a-stored-saga.
 | Overlapping seats in any order | Everybody locks in the same order, so nobody waits in a circle | `HoldRaceTest` |
 | A client sends its request twice | The second one returns the same hold | `HoldTest`, `HoldRaceTest` |
 | A customer opens two tabs to get more seats | One hold per customer and event, enforced by an index | `HoldRaceTest` |
+| A client sends too many requests | `429`, counted over all instances, or by each one if Redis is away | `RateLimitTest`, `RateLimitTest` of the domain |
+| A customer buys several times to get more tickets | `409` with code `purchase_limit` | `CheckoutTest` |
 | Redis stops, forgets everything or was never there | Only for the strategy that uses it: the database decides alone, nobody waits long | `RedisFailureTest`, `RedisNeverThereTest` |
 | Tidying up is late or stands still | A hold that is over counts as free for the next customer | `HoldTest` |
 | A mistake in the service tries to give a seat away twice | The database refuses | `HoldTest` |

@@ -78,6 +78,18 @@ class HoldStore {
         return added;
     }
 
+    /** How many valid tickets the customer has bought for the event. */
+    int tickets(String customer, UUID event) {
+        return jdbc.sql("""
+                        select count(*) from purchase p join ticket t on t.purchase_id = p.id and t.state = 'VALID'
+                         where p.event_id = :event and p.customer = :customer
+                        """)
+                .param("event", event)
+                .param("customer", customer)
+                .query(Integer.class)
+                .single();
+    }
+
     /** Nobody finds the hold of another customer. */
     Optional<Hold> find(String customer, UUID hold) {
         return jdbc.sql(HOLD + " where h.id = :hold and h.customer = :customer")

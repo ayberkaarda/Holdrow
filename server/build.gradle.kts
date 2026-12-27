@@ -15,6 +15,7 @@ dependencies {
     implementation("org.flywaydb:flyway-core")
     implementation(libs.resilience4j.circuitbreaker)
     implementation(libs.resilience4j.micrometer)
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation(libs.springdoc)
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
