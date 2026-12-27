@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,7 +31,9 @@ class IdentityProvider {
 
     private static final Duration LIFETIME = Duration.ofHours(2);
 
-    record TokenRequest(@NotBlank @Size(max = 200) String subject, boolean organizer) {}
+    record TokenRequest(
+            @NotBlank @Size(max = 200) String subject,
+            @Nullable Boolean organizer) {}
 
     record Token(String accessToken, long expiresInSeconds) {}
 
@@ -54,7 +57,7 @@ class IdentityProvider {
                         .issuer(issuer)
                         .audience("holdrow")
                         .subject(request.subject())
-                        .claim("scope", request.organizer() ? "catalog:write" : "")
+                        .claim("scope", Boolean.TRUE.equals(request.organizer()) ? "catalog:write" : "")
                         .issueTime(Date.from(now))
                         .expirationTime(Date.from(now.plus(LIFETIME)))
                         .build());
