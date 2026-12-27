@@ -1,0 +1,97 @@
+name: holdrow
+
+services:
+  # Not published on the host. Use `docker compose exec postgres psql -U postgres holdrow` to look inside.
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: holdrow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${HOLDROW_DB_SUPERUSER_PASSWORD:-superuser-change-me}
+      HOLDROW_DB_OWNER_PASSWORD: ${HOLDROW_DB_OWNER_PASSWORD:-owner-change-me}
+      HOLDROW_DB_APP_PASSWORD: ${HOLDROW_DB_APP_PASSWORD:-app-change-me}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./scripts/db/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init script listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d holdrow"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Applies the migrations and exits. Only this container knows the password of the schema owner.
+  migrate:
+    image: holdrow-server
+    build:
+      context: .
+      args:
+        PROGRAM: server
+    command: ["migrate"]
+    environment:
+      HOLDROW_DB_URL: jdbc:postgresql://postgres:5432/holdrow
+      HOLDROW_DB_OWNER: holdrow_owner
+      HOLDROW_DB_OWNER_PASSWORD: ${HOLDROW_DB_OWNER_PASSWORD:-owner-change-me}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Stands in for other companies. Gives a token to everybody who asks, so never run it next to real data.
+  sandbox:
+    image: holdrow-sandbox
+    build:
+      context: .
+      args:
+        PROGRAM: sandbox
+    environment:
+      SANDBOX_ISSUER: http://sandbox:8070
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    ports:
+      - "127.0.0.1:${HOLDROW_SANDBOX_PORT:-8070}:8070"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8070/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      start_period: 40s
+      retries: 20
+
+  server:
+    image: holdrow-server
+    restart: unless-stopped
+    environment:
+      HOLDROW_DB_URL: jdbc:postgresql://postgres:5432/holdrow
+      HOLDROW_DB_USER: holdrow_app
+      HOLDROW_DB_PASSWORD: ${HOLDROW_DB_APP_PASSWORD:-app-change-me}
+      HOLDROW_DB_POOL_SIZE: ${HOLDROW_DB_POOL_SIZE:-20}
+      HOLDROW_ISSUER: http://sandbox:8070
+      HOLDROW_JWKS: http://sandbox:8070/jwks
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    ports:
+      - "127.0.0.1:${HOLDROW_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      sandbox:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      start_period: 40s
+      retries: 20
+
+  # Creates a hall and an event on sale through the public API, then exits. Harmless to run again.
+  seed:
+    image: curlimages/curl:8.24.0
+    entrypoint: ["sh", "/seed.sh"]
+    environment:
+      API: http://server:8080
+      SANDBOX: http://sandbox:8070
+    volumes:
+      - ./scripts/seed.sh:/seed.sh:ro
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  pgdata:
