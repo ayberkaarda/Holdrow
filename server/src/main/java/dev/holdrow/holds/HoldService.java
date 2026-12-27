@@ -4,6 +4,7 @@ import dev.holdrow.catalog.Catalog;
 import dev.holdrow.catalog.Event;
 import dev.holdrow.domain.SaleWindow;
 import dev.holdrow.domain.SeatSelection;
+import dev.holdrow.line.Passes;
 import dev.holdrow.web.ApiException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SortedSet;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,6 +29,7 @@ class HoldService {
     private final HoldStore holds;
     private final SeatStock stock;
     private final HoldStrategy strategy;
+    private final Passes passes;
     private final TransactionTemplate transaction;
     private final Counter held;
     private final Counter taken;
@@ -37,12 +40,14 @@ class HoldService {
             HoldStore holds,
             SeatStock stock,
             HoldStrategy strategy,
+            Passes passes,
             TransactionTemplate transaction,
             MeterRegistry metrics) {
         this.catalog = catalog;
         this.holds = holds;
         this.stock = stock;
         this.strategy = strategy;
+        this.passes = passes;
         this.transaction = transaction;
         this.held = attempts(metrics, "held");
         this.taken = attempts(metrics, "taken");
@@ -59,7 +64,7 @@ class HoldService {
     }
 
     /** Holds all of the seats or none. */
-    Result hold(String customer, UUID eventId, List<String> seats) {
+    Result hold(String customer, UUID eventId, List<String> seats, @Nullable String pass) {
         Event event = catalog.event(eventId);
         SeatSelection selection = SeatSelection.of(seats);
         if (!selection.isWithin(event.seatsPerCustomer())) {
@@ -67,6 +72,12 @@ class HoldService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "too_many_seats",
                     "Each customer can have %d seats for this event.".formatted(event.seatsPerCustomer()));
+        }
+        Optional<ApiException> refusal =
+                event.admittedPerMinute() == null ? Optional.empty() : passes.refusal(pass, customer, eventId);
+        if (refusal.isPresent()) {
+            // The seats that somebody has already need no pass.
+            return new Result(sameAsBefore(customer, event, selection).orElseThrow(refusal::get), false);
         }
         HoldStrategy.Attempt attempt = strategy.begin(customer, eventId, selection.seats());
         Result result;

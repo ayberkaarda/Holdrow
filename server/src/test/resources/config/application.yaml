@@ -1,5 +1,9 @@
 # On top of the real settings. All tests come from one address, and they ask for results all the time.
 holdrow:
+  line:
+    secret: another secret that only tests know
+    # Tests decide themselves when this runs.
+    interval: 1d
   limits:
     address: {per-second: 1000000, at-once: 1000000}
     customer: {per-second: 1000000, at-once: 1000000}
