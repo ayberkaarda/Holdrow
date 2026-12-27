@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Place } from '@/api/types';
 import { api } from '@/lib/api';
 import { clockFace } from '@/lib/clock';
@@ -47,6 +47,7 @@ export function Line({ bar, show, perMinute, start, isSignedIn, seats: firstSeat
   const [problem, setProblem] = useState<Problem | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [isPassOver, setIsPassOver] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const failures = useRef(0);
   const looks = useRef(0);
@@ -57,6 +58,10 @@ export function Line({ bar, show, perMinute, start, isSignedIn, seats: firstSeat
   const here = `/events/${show.id}`;
   const see = (next: Place) => {
     setSeen({ place: next, at: Date.now() });
+    setIsPassOver(false);
+    if (next.state !== 'WAITING') {
+      setIsAsking(false);
+    }
   };
 
   /** Also sets the clock, which the time on a pass needs. */
@@ -79,6 +84,10 @@ export function Line({ bar, show, perMinute, start, isSignedIn, seats: firstSeat
       if (looks.current % LOOKS_PER_COUNT === 0 || result.data.state !== 'WAITING') {
         void countSeats();
       }
+      if (isPassOver && result.data.state === 'ADMITTED') {
+        setIsPassOver(true);
+        return 1_000;
+      }
       return result.data.askAgainSeconds === null ? null : result.data.askAgainSeconds * 1000;
     }
     if (result.problem.code === 'unauthenticated') {
@@ -89,11 +98,27 @@ export function Line({ bar, show, perMinute, start, isSignedIn, seats: firstSeat
     failures.current += 1;
     return isPassing(result.problem) ? pause(result.problem, failures.current + 1) : null;
   };
-  useLooking(look, isWaiting, (start?.askAgainSeconds ?? 2) * 1000);
+  // Whoever keeps the page open in a tab behind others must not miss their turn.
+  useLooking(look, isWaiting, (start?.askAgainSeconds ?? 2) * 1000, true);
+  // The service has the last word about the end of a pass.
+  useLooking(look, isPassOver);
+  useEffect(() => {
+    if (state !== 'ADMITTED') {
+      return;
+    }
+    const before = document.title;
+    const mine = `It is your turn: ${show.name}`;
+    document.title = mine;
+    return () => {
+      // The next page may have set its own already.
+      if (document.title === mine) {
+        document.title = before;
+      }
+    };
+  }, [state, show.name]);
 
   const passLeft = useSecondsLeft(place?.passExpiresAt ?? null, now, () => {
-    // The service has the last word about it.
-    void look();
+    setIsPassOver(true);
   });
 
   const join = async () => {

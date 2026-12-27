@@ -21,6 +21,10 @@ export function useIsAlive(): boolean {
 export function useSecondsLeft(until: string | null, first: string, then: () => void): number {
   const [now, setNow] = useState(() => Date.parse(first));
   const over = useRef(then);
+  const arrived = useRef(0);
+  useEffect(() => {
+    arrived.current = performance.now();
+  }, [first]);
   useEffect(() => {
     over.current = then;
   });
@@ -28,10 +32,9 @@ export function useSecondsLeft(until: string | null, first: string, then: () => 
     if (until === null) {
       return;
     }
-    const started = performance.now();
     let isTold = false;
     const tick = () => {
-      const time = clock.now() ?? Date.parse(first) + performance.now() - started;
+      const time = clock.now() ?? Date.parse(first) + performance.now() - arrived.current;
       setNow(time);
       if (secondsUntil(until, time) === 0 && !isTold) {
         isTold = true;
@@ -50,8 +53,15 @@ export function useSecondsLeft(until: string | null, first: string, then: () => 
 /**
  * Looks again and again, but only while somebody can see the page and never twice at once. The look says how many
  * milliseconds to wait for the next one, or null for the last one. Coming back to the page looks at once.
+ *
+ * @param alsoHidden for what must not be missed, even if the page is in a tab behind others
  */
-export function useLooking(look: () => Promise<number | null>, isOn: boolean, wait = 0): void {
+export function useLooking(
+  look: () => Promise<number | null>,
+  isOn: boolean,
+  wait = 0,
+  alsoHidden = false,
+): void {
   const current = useRef(look);
   useEffect(() => {
     current.current = look;
@@ -66,7 +76,7 @@ export function useLooking(look: () => Promise<number | null>, isOn: boolean, wa
     let due = Date.now() + wait;
     const plan = () => {
       clearTimeout(timer);
-      if (!isOver && !isBusy && document.visibilityState === 'visible') {
+      if (!isOver && !isBusy && (alsoHidden || document.visibilityState === 'visible')) {
         timer = setTimeout(() => void run(), Math.max(0, due - Date.now()));
       }
     };
@@ -85,5 +95,5 @@ export function useLooking(look: () => Promise<number | null>, isOn: boolean, wa
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', plan);
     };
-  }, [isOn, wait]);
+  }, [isOn, wait, alsoHidden]);
 }
