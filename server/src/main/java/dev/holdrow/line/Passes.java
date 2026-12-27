@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -54,8 +55,12 @@ public class Passes {
         return pass.serialize();
     }
 
-    /** Says why the customer may not choose seats for the event, or nothing if they may. */
-    public Optional<ApiException> refusal(@Nullable String pass, String customer, UUID event) {
+    /**
+     * Says why the customer may not choose seats for the event, or nothing if they may.
+     *
+     * @param now the time of the database, which also says when passes begin. Only asked for a pass that is real
+     */
+    public Optional<ApiException> refusal(@Nullable String pass, String customer, UUID event, Supplier<Instant> now) {
         if (pass == null || pass.isBlank()) {
             return refused("pass_required", "This event has a waiting room. Join the line to get a pass.");
         }
@@ -66,7 +71,7 @@ public class Passes {
                 || claims.getExpirationTime() == null) {
             return refused("pass_invalid", "This pass is not for you and this event.");
         }
-        if (!Instant.now().isBefore(claims.getExpirationTime().toInstant())) {
+        if (!now.get().isBefore(claims.getExpirationTime().toInstant())) {
             return refused("pass_expired", "Your pass has expired. Join the line again.");
         }
         return Optional.empty();

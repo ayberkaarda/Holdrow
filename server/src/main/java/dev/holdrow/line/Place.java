@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param position 1 for the next one to go in, only while waiting
  * @param waitSeconds about how long it takes, only while waiting. Longer if the sale has not opened yet
+ * @param askAgainSeconds when to ask again, only while waiting. The further behind, the longer
  * @param perMinute how many people go in every minute
  * @param pass to be sent as {@code Holdrow-Pass} when holding seats, only after going in
  * @param passExpiresAt when the pass is of no use any more
@@ -18,6 +19,7 @@ public record Place(
         State state,
         @Nullable Integer position,
         @Nullable Long waitSeconds,
+        @Nullable Long askAgainSeconds,
         int perMinute,
         @Nullable String pass,
         @Nullable Instant passExpiresAt) {
@@ -29,6 +31,8 @@ public record Place(
         /** The pass has expired. Joining again gives a place at the end. */
         EXPIRED,
         /** Joining again gives a place at the end. */
-        LEFT
+        LEFT,
+        /** The sale was over before it was their turn. */
+        SALE_CLOSED
     }
 }

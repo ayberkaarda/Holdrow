@@ -73,8 +73,9 @@ class HoldService {
                     "too_many_seats",
                     "Each customer can have %d seats for this event.".formatted(event.seatsPerCustomer()));
         }
-        Optional<ApiException> refusal =
-                event.admittedPerMinute() == null ? Optional.empty() : passes.refusal(pass, customer, eventId);
+        Optional<ApiException> refusal = event.admittedPerMinute() == null
+                ? Optional.empty()
+                : passes.refusal(pass, customer, eventId, holds::now);
         if (refusal.isPresent()) {
             // The seats that somebody has already need no pass.
             return new Result(sameAsBefore(customer, event, selection).orElseThrow(refusal::get), false);

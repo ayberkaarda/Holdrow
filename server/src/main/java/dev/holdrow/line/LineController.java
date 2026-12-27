@@ -25,7 +25,7 @@ class LineController {
         return line.join(customer.getName(), event);
     }
 
-    /** Ask every few seconds until the state is ADMITTED. */
+    /** Ask again after {@code askAgainSeconds} while the state is WAITING. */
     @GetMapping("/v1/events/{event}/line/mine")
     Place mine(Principal customer, @PathVariable UUID event) {
         return line.find(customer.getName(), event);

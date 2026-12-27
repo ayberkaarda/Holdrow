@@ -8,13 +8,14 @@ import dev.holdrow.domain.Admission;
 import dev.holdrow.domain.SaleWindow;
 import dev.holdrow.line.LineStore.Entry;
 import dev.holdrow.line.LineStore.Room;
+import dev.holdrow.line.LineStore.Waiting;
 import dev.holdrow.line.Place.State;
 import dev.holdrow.web.ApiException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,11 @@ public class Line {
 
     private static final Logger LOG = LoggerFactory.getLogger(Line.class);
 
+    /** In seconds, between two questions for the position. */
+    private static final long SHORTEST_PAUSE = 2;
+
+    private static final long LONGEST_PAUSE = 30;
+
     private final LineStore store;
     private final Catalog catalog;
     private final Passes passes;
@@ -43,7 +49,10 @@ public class Line {
      * Everybody in the line asks for their position again and again. One query in a second for each event answers all of
      * them.
      */
-    private final LoadingCache<UUID, long[]> lines;
+    private final LoadingCache<UUID, Waiting> lines;
+
+    /** What does not change after an event was added. Its sale state does, and must not be taken from here. */
+    private final LoadingCache<UUID, Event> rooms;
 
     Line(
             LineStore store,
@@ -64,6 +73,10 @@ public class Line {
                 .maximumSize(1_000)
                 .expireAfterWrite(Duration.ofSeconds(1))
                 .build(store::line);
+        this.rooms = Caffeine.newBuilder()
+                .maximumSize(1_000)
+                .expireAfterWrite(Duration.ofMinutes(5))
+                .build(this::withRoom);
     }
 
     Place join(String customer, UUID eventId) {
@@ -72,16 +85,20 @@ public class Line {
             throw new ApiException(HttpStatus.CONFLICT, "sale_closed", "The sale is over.");
         }
         store.join(eventId, customer, properties.passLifetime());
-        return place(customer, event);
+        return inDatabase(customer, event);
     }
 
     Place find(String customer, UUID eventId) {
-        return place(customer, withRoom(eventId));
+        Event event = rooms.get(eventId);
+        Waiting line = lines.get(eventId);
+        Integer position = line.positions().get(customer);
+        return position == null ? inDatabase(customer, event) : waiting(event, position, line.readAt());
     }
 
     /** Who has left cannot come back to the same place. Leaving twice changes nothing. */
     void leave(String customer, UUID eventId) {
         store.leave(eventId, customer);
+        lines.invalidate(eventId);
     }
 
     private Event withRoom(UUID eventId) {
@@ -92,12 +109,12 @@ public class Line {
         return event;
     }
 
-    private Place place(String customer, Event event) {
+    private Place inDatabase(String customer, Event event) {
         Entry entry = store.find(event.id(), customer)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "You are not in the line."));
         int perMinute = event.admittedPerMinute();
         if (entry.hasLeft()) {
-            return new Place(event.id(), State.LEFT, null, null, perMinute, null, null);
+            return new Place(event.id(), State.LEFT, null, null, null, perMinute, null, null);
         }
         if (entry.admittedAt() != null) {
             Instant until = entry.admittedAt().plus(properties.passLifetime());
@@ -107,30 +124,46 @@ public class Line {
                             State.ADMITTED,
                             null,
                             null,
+                            null,
                             perMinute,
                             passes.issue(customer, event.id(), until),
                             until)
-                    : new Place(event.id(), State.EXPIRED, null, null, perMinute, null, null);
+                    : new Place(event.id(), State.EXPIRED, null, null, null, perMinute, null, null);
         }
-        int position = position(lines.get(event.id()), entry.place());
-        Duration wait = new Admission(perMinute).waitAt(position);
-        if (entry.now().isBefore(event.saleOpensAt())) {
-            wait = wait.plus(Duration.between(entry.now(), event.saleOpensAt()));
-        }
-        return new Place(event.id(), State.WAITING, position, wait.toSeconds(), perMinute, null, null);
+        // Who came after the line was read is behind everybody in it.
+        Map<String, Integer> positions = lines.get(event.id()).positions();
+        return waiting(event, positions.getOrDefault(customer, positions.size() + 1), entry.now());
     }
 
-    /** Who came after the line was read is behind everybody in it. */
-    private static int position(long[] line, long place) {
-        int found = Arrays.binarySearch(line, place);
-        return (found >= 0 ? found : -found - 1) + 1;
+    private static Place waiting(Event event, int position, Instant now) {
+        int perMinute = event.admittedPerMinute();
+        if (!now.isBefore(event.saleClosesAt())) {
+            return new Place(event.id(), State.SALE_CLOSED, null, null, null, perMinute, null, null);
+        }
+        Duration wait = new Admission(perMinute).waitAt(position);
+        if (now.isBefore(event.saleOpensAt())) {
+            wait = wait.plus(Duration.between(now, event.saleOpensAt()));
+        }
+        long seconds = wait.toSeconds();
+        return new Place(
+                event.id(),
+                State.WAITING,
+                position,
+                seconds,
+                Math.clamp(seconds / 10, SHORTEST_PAUSE, LONGEST_PAUSE),
+                perMinute,
+                null,
+                null);
     }
 
     @Scheduled(fixedDelayString = "${holdrow.line.interval}")
     public void admit() {
         try {
             for (UUID event : store.busy()) {
-                Integer people = transaction.execute(status -> admit(event));
+                int people = transaction.execute(status -> admit(event));
+                if (people > 0) {
+                    lines.invalidate(event);
+                }
                 admitted.increment(people);
             }
         } catch (DataAccessException | TransactionException e) {

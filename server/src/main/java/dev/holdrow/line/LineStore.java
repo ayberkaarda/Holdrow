@@ -6,7 +6,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +19,15 @@ import org.springframework.stereotype.Repository;
 class LineStore {
 
     /** One customer in the line. The time is that of the database when it was read. */
-    record Entry(long place, @Nullable Instant admittedAt, boolean hasLeft, Instant now) {}
+    record Entry(@Nullable Instant admittedAt, boolean hasLeft, Instant now) {}
+
+    /**
+     * Everybody who is waiting.
+     *
+     * @param positions 1 for the next one to go in
+     * @param readAt the time of the database
+     */
+    record Waiting(Map<String, Integer> positions, Instant readAt) {}
 
     record Room(int perMinute, Instant nextAt, Instant now) {}
 
@@ -51,24 +61,28 @@ class LineStore {
 
     Optional<Entry> find(UUID event, String customer) {
         return jdbc.sql("""
-                        select place, admitted_at, left_at is not null as has_left, clock_timestamp() as now
+                        select admitted_at, left_at is not null as has_left, clock_timestamp() as now
                           from waiting where event_id = :event and customer = :customer
                         """)
                 .param("event", event)
                 .param("customer", customer)
-                .query((rs, row) ->
-                        new Entry(rs.getLong("place"), instant(rs, "admitted_at"), rs.getBoolean("has_left"), now(rs)))
+                .query((rs, row) -> new Entry(instant(rs, "admitted_at"), rs.getBoolean("has_left"), now(rs)))
                 .optional();
     }
 
-    /** The places of all who are waiting, the next one first. */
-    long[] line(UUID event) {
-        return jdbc.sql("""
-                        select place from waiting
+    Waiting line(UUID event) {
+        Map<String, Integer> positions = new HashMap<>();
+        Instant[] readAt = {Instant.EPOCH};
+        jdbc.sql("""
+                        select customer, statement_timestamp() as now from waiting
                          where event_id = :event and admitted_at is null and left_at is null order by place
-                        """).param("event", event).query(Long.class).list().stream()
-                .mapToLong(place -> place)
-                .toArray();
+                        """).param("event", event).query(rs -> {
+            positions.put(rs.getString("customer"), positions.size() + 1);
+            if (positions.size() == 1) {
+                readAt[0] = now(rs);
+            }
+        });
+        return new Waiting(positions, readAt[0]);
     }
 
     /** Events with somebody in the line and an open sale. */

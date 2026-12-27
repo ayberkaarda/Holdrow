@@ -192,6 +192,21 @@ class WaitingRoomTest {
     }
 
     @Test
+    void nobodyWaitsForASaleThatIsOver() {
+        String event = withRoom(1);
+        close(event);
+        Client anna = api.customer();
+        assertThat(join(anna, event).body().path("askAgainSeconds").asInt()).isEqualTo(6);
+        Infrastructure.admin()
+                .sql("update event set sale_closes_at = now() where id = :event::uuid")
+                .param("event", event)
+                .update();
+        assertThat(anna.post("/v1/events/" + event + "/line", null).problem(409))
+                .isEqualTo("sale_closed");
+        await().untilAsserted(() -> assertThat(place(anna, event).text("state")).isEqualTo("SALE_CLOSED"));
+    }
+
+    @Test
     void requestsAreChecked() {
         String without = api.onSale(1);
         Client anna = api.customer();

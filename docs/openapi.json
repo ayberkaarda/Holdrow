@@ -1141,7 +1141,8 @@
               "WAITING",
               "ADMITTED",
               "EXPIRED",
-              "LEFT"
+              "LEFT",
+              "SALE_CLOSED"
             ]
           },
           "position" : {
@@ -1152,6 +1153,13 @@
             "format" : "int32"
           },
           "waitSeconds" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "askAgainSeconds" : {
             "type" : [
               "integer",
               "null"
@@ -1177,6 +1185,7 @@
           }
         },
         "required" : [
+          "askAgainSeconds",
           "eventId",
           "pass",
           "passExpiresAt",
