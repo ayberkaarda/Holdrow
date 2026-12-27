@@ -165,6 +165,9 @@ services:
     depends_on:
       server:
         condition: service_healthy
+      # Something to buy tickets for.
+      seed:
+        condition: service_completed_successfully
 
   # Grafana with stores for metrics and traces: docker compose --profile observability up
   telemetry:
