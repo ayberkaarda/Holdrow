@@ -168,13 +168,14 @@ All states and the reasons are in [ADR-0004](adr/0004-checkout-is-a-stored-saga.
 | Redis stops, forgets everything or was never there | The database decides alone about seats, each instance counts requests for itself, and nobody waits long | `RedisFailureTest`, `RedisNeverThereTest`, `RateLimitTest` |
 | Tidying up is late or stands still | A hold that is over counts as free for the next customer | `HoldTest` |
 | A mistake in the service tries to give a seat away twice | The database refuses | `HoldTest` |
+| Thousands of people look at the hall at once | They share readings of the database, and no answer is older than its question | `SharedReadsTest` |
 | The provider fails before or after it took the money | The same payment is sent again until there is an answer | `CheckoutTest` |
 | A callback comes twice, late, in the wrong order or from somebody else | It changes nothing | `CheckoutTest`, `PurchaseStateTest` |
 | The hold ends while the money is on its way | The seats are sold if all are still free, otherwise the money goes back | `CheckoutTest` |
-| The service dies before or after a request to the provider | Another worker goes on when the lease ends | `CheckoutFailureTest` ends the worker thread. Killing the process follows in phase 5 |
-| All of this at once | Every payment has a ticket or was given back | `CheckoutFailureTest` compares the tickets with what the provider knows |
+| The service dies before or after a request to the provider | Another worker goes on when the lease ends | `CheckoutFailureTest` ends the worker thread, `load/failures.sh` kills the process |
+| All of this at once | Every payment has a ticket or was given back | `CheckoutFailureTest` and `load/failures.sh` compare the tickets with what the provider knows |
 | Kafka does not answer | People still buy and still get in from the line. The events wait in the database and are sent later, in order | `PurchaseEventsTest`, `JobsTest` |
-| Too many requests for the database | `503` with code `busy` after a few seconds, nothing was changed | not tested under load yet |
+| Too many requests for the database | `503` with code `busy` after a few seconds, nothing was changed | [5,000 customers for 500 seats](benchmarks.md) |
 | The identity provider does not answer | Known keys are used for another hour. Without them `503` with code `unavailable` | `SecurityTest` checks that made-up keys do not flood the provider |
 
 ## Phases
