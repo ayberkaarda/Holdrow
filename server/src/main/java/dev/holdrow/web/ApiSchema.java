@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.core.ResolvableType;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JavaType;
 
 /**
  * Makes the OpenAPI document say which fields of a response may be null, so that generated clients have exact types.
@@ -32,7 +33,11 @@ class ApiSchema implements ModelConverter, OpenApiCustomizer {
     /** Only remembers which records are used. The schemas are complete when the document is customized. */
     @Override
     public Schema<?> resolve(AnnotatedType type, ModelConverterContext context, Iterator<ModelConverter> chain) {
-        remember(ResolvableType.forType(type.getType()));
+        // Bodies of a ResponseEntity arrive as types of Jackson.
+        remember(
+                type.getType() instanceof JavaType jackson
+                        ? ResolvableType.forClass(jackson.getRawClass())
+                        : ResolvableType.forType(type.getType()));
         return chain.hasNext() ? chain.next().resolve(type, context, chain) : null;
     }
 
@@ -43,7 +48,7 @@ class ApiSchema implements ModelConverter, OpenApiCustomizer {
         }
         boolean ours = raw.isRecord() && raw.getName().startsWith("dev.holdrow.");
         // These are bodies that a client sends.
-        if (!ours || raw.getSimpleName().matches(".+Request")) {
+        if (!ours || raw.getName().matches(".+Request(\\$.+)?")) {
             return;
         }
         Class<?> same = responses.put(raw.getSimpleName(), raw);

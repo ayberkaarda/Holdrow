@@ -1,0 +1,24 @@
+.trouble {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 28px;
+}
+
+.trouble > button {
+  min-width: 190px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .trouble {
+    gap: 56px;
+  }
+}
+
+.alone {
+  display: grid;
+  align-items: center;
+  min-height: 100svh;
+  padding: 32px clamp(16px, 3vw, 40px);
+}

@@ -1,0 +1,84 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 54px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: scale 120ms ease-out;
+}
+
+.button:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.main {
+  background: var(--action);
+  color: #fff;
+}
+
+.quiet {
+  background: var(--quiet);
+  color: var(--ink);
+}
+
+.danger {
+  background: var(--alert);
+  color: #fff;
+}
+
+/* Nothing but its words, below a main button. */
+.plain {
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 550;
+}
+
+.button:disabled {
+  background: var(--quiet);
+  color: var(--soft);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .main:hover:not(:disabled) {
+    background: var(--petrol);
+  }
+
+  .quiet:hover:not(:disabled) {
+    background: var(--quiet-over);
+  }
+
+  .danger:hover:not(:disabled) {
+    background: var(--alert-over);
+  }
+
+  .plain:hover:not(:disabled) {
+    background: var(--page);
+  }
+}
+
+@media (min-width: 1360px), (min-width: 1180px) and (pointer: fine) {
+  .button {
+    height: 56px;
+  }
+
+  .plain {
+    height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}
