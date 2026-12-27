@@ -21,6 +21,7 @@ flowchart LR
         server --> domain
     end
     server --> postgres[(PostgreSQL)]
+    server -- steps of purchases --> kafka[(Kafka)]
     server -. public keys .-> sandbox[sandbox: stands in for an identity and a payment provider]
     server -- pay, cancel, refund --> sandbox
     sandbox -- signed callbacks --> server
@@ -136,6 +137,7 @@ All states and the reasons are in [ADR-0004](adr/0004-checkout-is-a-stored-saga.
 | The hold ends while the money is on its way | The seats are sold if all are still free, otherwise the money goes back | `CheckoutTest` |
 | The service dies before or after a request to the provider | Another worker goes on when the lease ends | `CheckoutFailureTest` ends the worker thread. Killing the process follows in phase 5 |
 | All of this at once | Every payment has a ticket or was given back | `CheckoutFailureTest` compares the tickets with what the provider knows |
+| Kafka does not answer | People still buy. The events wait in the database and are sent later, in order | `PurchaseEventsTest` |
 | Too many requests for the database | `503` with code `busy` after a few seconds, nothing was changed | not tested under load yet |
 | The identity provider does not answer | Known keys are used for another hour. Without them `503` with code `unavailable` | `SecurityTest` checks that made-up keys do not flood the provider |
 

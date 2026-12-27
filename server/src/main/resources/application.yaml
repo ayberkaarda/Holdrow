@@ -17,6 +17,16 @@ spring:
       # If the connection breaks silently, no timeout of the database arrives. Must be longer than the one above.
       data-source-properties:
         socketTimeout: ${HOLDROW_DB_SOCKET_TIMEOUT:30}
+  kafka:
+    bootstrap-servers: ${HOLDROW_KAFKA:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        # The table of steps is the queue. Better to give up soon and send again than to keep a transaction open.
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 6000
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -48,6 +58,8 @@ holdrow:
     parallel: ${HOLDROW_CHECKOUT_PARALLEL:32}
     first-retry: 250ms
     longest-retry: 30s
+  events:
+    interval: 500ms
   holds:
     # A hold that is over keeps nothing. This is only how soon its rows are tidied up.
     expiry-interval: 1s

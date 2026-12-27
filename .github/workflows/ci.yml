@@ -55,6 +55,11 @@ jobs:
         run: docker compose run --rm seed && docker compose run --rm seed | grep "already there"
       - name: Smoke test
         run: scripts/smoke.sh
+      - name: The refund was published
+        run: |
+          docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+            --topic holdrow.purchases --from-beginning --timeout-ms 10000 | tee events.txt
+          grep '"state":"REFUNDED"' events.txt
       - name: Logs
         if: failure()
         run: docker compose logs --no-color

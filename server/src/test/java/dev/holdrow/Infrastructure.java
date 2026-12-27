@@ -109,8 +109,9 @@ public class Infrastructure {
             registry.add("holdrow.checkout.lease", () -> "3s");
             registry.add("holdrow.checkout.first-retry", () -> "50ms");
             registry.add("holdrow.checkout.longest-retry", () -> "400ms");
-            // Tests decide themselves when this runs.
+            // Tests decide themselves when these run.
             registry.add("holdrow.holds.expiry-interval", () -> "1d");
+            registry.add("holdrow.events.interval", () -> "1d");
         };
     }
 }
