@@ -6,6 +6,8 @@ import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
+import dev.holdrow.limits.RateLimitFilter;
+import dev.holdrow.limits.RateLimits;
 import dev.holdrow.web.Failures;
 import jakarta.servlet.DispatcherType;
 import java.time.Duration;
@@ -34,6 +36,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationEntryPointFailureHandler;
+import org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Everybody may look. Who holds seats needs a token of the identity provider (docs/adr/0003). */
@@ -48,7 +51,7 @@ class SecurityConfiguration {
     private static final int LONGEST_NAME = 200;
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, JsonMapper json) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, JsonMapper json, RateLimits limits) throws Exception {
         AuthenticationEntryPoint unauthenticated = (request, response, error) -> {
             if (error instanceof AuthenticationServiceException) {
                 LOG.warn("Cannot check an access token: {}", error.getMessage());
@@ -103,6 +106,18 @@ class SecurityConfiguration {
                                 HttpStatus.FORBIDDEN,
                                 "forbidden",
                                 "The access token does not allow this.")))
+                // First the address, before anybody spends time on a token.
+                .addFilterBefore(
+                        new RateLimitFilter(request -> limits.address(request.getRemoteAddr()), json),
+                        BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(
+                        new RateLimitFilter(
+                                request -> request.getUserPrincipal() == null
+                                        ? Duration.ZERO
+                                        : limits.customer(
+                                                request.getUserPrincipal().getName()),
+                                json),
+                        SecurityContextHolderAwareRequestFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // No cookies are used, so there is nothing that a foreign site could abuse.
                 .csrf(AbstractHttpConfigurer::disable)

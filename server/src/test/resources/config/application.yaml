@@ -1,0 +1,5 @@
+# On top of the real settings. All tests come from one address, and they ask for results all the time.
+holdrow:
+  limits:
+    address: {per-second: 1000000, at-once: 1000000}
+    customer: {per-second: 1000000, at-once: 1000000}

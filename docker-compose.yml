@@ -20,7 +20,7 @@ services:
       timeout: 3s
       retries: 30
 
-  # Keeps nothing that would be missed. Only used if HOLDROW_HOLD_STRATEGY is redis.
+  # Keeps nothing that would be missed: rate limits, and claims if HOLDROW_HOLD_STRATEGY is redis.
   redis:
     image: redis:8.6.10-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
