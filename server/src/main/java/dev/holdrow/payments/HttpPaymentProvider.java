@@ -12,9 +12,11 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -39,6 +41,8 @@ class HttpPaymentProvider implements PaymentProvider {
         requests.setReadTimeout(properties.timeout());
         this.http = builder.baseUrl(properties.url()).requestFactory(requests).build();
         CircuitBreakerRegistry breakers = CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
+                // One customer with a strange card must not stop the payments of all others.
+                .ignoreException(HttpPaymentProvider::isAboutThisRequest)
                 .slidingWindowSize(50)
                 .minimumNumberOfCalls(20)
                 .failureRateThreshold(80)
@@ -69,6 +73,12 @@ class HttpPaymentProvider implements PaymentProvider {
     public PaymentStatus refund(UUID payment) {
         return call(() ->
                 http.post().uri("/payments/{id}/refund", payment).retrieve().body(Payment.class));
+    }
+
+    private static boolean isAboutThisRequest(Throwable e) {
+        return e instanceof HttpClientErrorException refused
+                && !refused.getStatusCode().isSameCodeAs(HttpStatus.REQUEST_TIMEOUT)
+                && !refused.getStatusCode().isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
     }
 
     private PaymentStatus call(Supplier<@Nullable Payment> request) {

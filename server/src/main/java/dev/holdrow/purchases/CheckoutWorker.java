@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -29,6 +30,9 @@ import org.springframework.transaction.TransactionException;
 public class CheckoutWorker {
 
     private static final Logger LOG = LoggerFactory.getLogger(CheckoutWorker.class);
+
+    /** After so many attempts somebody should have a look. That is a few minutes. */
+    private static final int MANY = 12;
 
     private final PurchaseStore purchases;
     private final PurchaseService service;
@@ -111,12 +115,13 @@ public class CheckoutWorker {
                 tryAgain(task);
             }
         } catch (RuntimeException e) {
-            LOG.info(
-                    "Attempt {} for purchase {} in state {} failed: {}",
-                    task.attempts(),
-                    task.id(),
-                    task.state(),
-                    e.toString());
+            LOG.atLevel(task.attempts() < MANY ? Level.INFO : Level.WARN)
+                    .log(
+                            "Attempt {} for purchase {} in state {} failed: {}",
+                            task.attempts(),
+                            task.id(),
+                            task.state(),
+                            e.toString());
             tryAgain(task);
         }
     }
