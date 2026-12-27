@@ -6,6 +6,9 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -73,14 +76,31 @@ public class Infrastructure {
         return JdbcClient.create(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "postgres", "superuser"));
     }
 
+    /** For who keeps a transaction open. */
+    static Connection connection() throws SQLException {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), "postgres", "superuser");
+    }
+
+    /** As if the time of a hold had passed. */
+    static void endHold(String hold) {
+        admin().sql("""
+                        set session_replication_role = replica;
+                        update seat_hold set created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'
+                         where id = '%1$s';
+                        update event_seat set held_until = now() - interval '1 second' where hold_id = '%1$s'
+                        """.formatted(hold)).update();
+    }
+
     @Bean
     DynamicPropertyRegistrar databaseProperties() {
         return registry -> {
             registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
             registry.add("spring.datasource.username", () -> "holdrow_app");
             registry.add("spring.datasource.password", () -> "app");
-            registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri", TestIssuer::keys);
-            registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> TestIssuer.ISSUER);
+            registry.add("holdrow.identity.keys", TestIssuer::keys);
+            registry.add("holdrow.identity.issuer", () -> TestIssuer.ISSUER);
+            // Tests decide themselves when this runs.
+            registry.add("holdrow.holds.expiry-interval", () -> "1d");
         };
     }
 }

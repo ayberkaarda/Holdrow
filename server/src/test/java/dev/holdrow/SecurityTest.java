@@ -2,6 +2,10 @@ package dev.holdrow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import dev.holdrow.Api.Response;
 import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -50,5 +54,23 @@ class SecurityTest {
         wrong.forEach((what, token) ->
                 assertThat(api.with(token).hold(event, "A1").status()).as(what).isEqualTo(401));
         api.with(TestIssuer.token(claims -> {})).hold(event, "A1").expect(201);
+    }
+
+    /** Anybody can make up tokens with keys that nobody knows. */
+    @Test
+    void madeUpKeysDoNotFloodTheIdentityProvider() throws Exception {
+        String event = api.onSale(1);
+        api.customer().get("/v1/events/" + event + "/holds/mine").expect(404);
+        int before = TestIssuer.requests();
+        for (int i = 0; i < 30; i++) {
+            ECKey unknown =
+                    new ECKeyGenerator(Curve.P_256).keyID("made up " + i).generate();
+            Response refused = api.with(TestIssuer.token(unknown, claims -> {})).hold(event, "A1");
+            // Either the keys were looked up and it is not among them, or this must wait.
+            assertThat(refused.status()).isIn(401, 503);
+            assertThat(refused.text("code")).isIn("unauthenticated", "unavailable");
+        }
+        assertThat(TestIssuer.requests() - before).isLessThan(5);
+        api.customer().hold(event, "A1").expect(201);
     }
 }

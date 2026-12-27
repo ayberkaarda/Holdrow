@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /** An identity provider whose keys are fetched over HTTP, like those of a real one. */
@@ -25,6 +26,7 @@ final class TestIssuer {
 
     static final String ISSUER = "https://identity.test";
 
+    private static final AtomicInteger REQUESTS = new AtomicInteger();
     private static final ECKey KEY = key();
     private static final HttpServer SERVER = serve();
 
@@ -43,6 +45,7 @@ final class TestIssuer {
             HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
             byte[] keys = new JWKSet(KEY.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
             server.createContext("/jwks", exchange -> {
+                REQUESTS.incrementAndGet();
                 exchange.sendResponseHeaders(200, keys.length);
                 exchange.getResponseBody().write(keys);
                 exchange.close();
@@ -58,6 +61,11 @@ final class TestIssuer {
         return "http://127.0.0.1:" + SERVER.getAddress().getPort() + "/jwks";
     }
 
+    /** How often somebody fetched the keys. */
+    static int requests() {
+        return REQUESTS.get();
+    }
+
     static String token(String subject, String scope) {
         return token(KEY, claims -> claims.subject(subject).claim("scope", scope));
     }
@@ -71,7 +79,7 @@ final class TestIssuer {
                 .expirationTime(Date.from(Instant.now().plusSeconds(3_600)));
         changes.accept(claims);
         SignedJWT token = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.ES256).keyID("test").build(), claims.build());
+                new JWSHeader.Builder(JWSAlgorithm.ES256).keyID(key.getKeyID()).build(), claims.build());
         try {
             token.sign(new ECDSASigner(key));
         } catch (JOSEException e) {
