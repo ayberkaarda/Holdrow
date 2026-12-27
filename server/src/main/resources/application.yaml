@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: holdrow
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${HOLDROW_DB_URL:jdbc:postgresql://localhost:5432/holdrow}
+    username: ${HOLDROW_DB_USER:holdrow_app}
+    password: ${HOLDROW_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${HOLDROW_DB_POOL_SIZE:20}
+      # A lock that is not granted in time fails the request instead of piling up connections.
+      connection-init-sql: set lock_timeout = '${HOLDROW_DB_LOCK_TIMEOUT:5s}'; set statement_timeout = '${HOLDROW_DB_STATEMENT_TIMEOUT:10s}'
+      connection-timeout: 10000
+      # If the connection breaks silently, no timeout of the database arrives. Must be longer than the one above.
+      data-source-properties:
+        socketTimeout: ${HOLDROW_DB_SOCKET_TIMEOUT:30}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-null-for-primitives: true
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${HOLDROW_ISSUER:http://localhost:8070}
+          jwk-set-uri: ${HOLDROW_JWKS:http://localhost:8070/jwks}
+          audiences: holdrow
+          jws-algorithms: ES256
+
+holdrow:
+  holds:
+    # A hold that is over keeps nothing. This is only how soon its rows are tidied up.
+    expiry-interval: 1s
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+
+management:
+  server:
+    # Health and metrics are for the operator, not for clients. Do not publish this port.
+    port: ${HOLDROW_MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+springdoc:
+  swagger-ui:
+    path: /docs
+  api-docs:
+    path: /openapi
