@@ -70,7 +70,7 @@ holdrow:
     interval: 500ms
   holds:
     # pessimistic, optimistic or redis, see docs/adr/0002.
-    strategy: ${HOLDROW_HOLD_STRATEGY:pessimistic}
+    strategy: ${HOLDROW_HOLD_STRATEGY:optimistic}
     # A hold that is over keeps nothing. This is only how soon its rows are tidied up.
     expiry-interval: 1s
 

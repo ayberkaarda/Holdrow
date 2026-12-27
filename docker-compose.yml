@@ -112,7 +112,7 @@ services:
       HOLDROW_PAYMENTS: http://sandbox:8070
       HOLDROW_KAFKA: kafka:9092
       HOLDROW_REDIS: redis://redis:6379
-      HOLDROW_HOLD_STRATEGY: ${HOLDROW_HOLD_STRATEGY:-pessimistic}
+      HOLDROW_HOLD_STRATEGY: ${HOLDROW_HOLD_STRATEGY:-optimistic}
       HOLDROW_PAYMENTS_SECRET: ${HOLDROW_PAYMENTS_SECRET:-payments-change-me-0123456789abcdef}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
