@@ -10,12 +10,14 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -35,6 +37,8 @@ public class Infrastructure {
                 .withDatabaseName("holdrow")
                 .withUsername("postgres")
                 .withPassword("superuser")
+                // Test classes with other settings keep their applications, each with a pool of its own.
+                .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=400")
                 .withEnv("HOLDROW_DB_OWNER_PASSWORD", "owner")
                 .withEnv("HOLDROW_DB_APP_PASSWORD", "app")
                 .withCopyFileToContainer(
@@ -71,6 +75,38 @@ public class Infrastructure {
         return POSTGRES;
     }
 
+    private static volatile boolean redisIsStarted;
+
+    /** Started by the first test that needs it. */
+    static final class Redis {
+        @SuppressWarnings("resource") // Stopped by Testcontainers when the JVM exits.
+        static final GenericContainer<?> CONTAINER =
+                new GenericContainer<>("redis:8.6.10-alpine").withExposedPorts(6379);
+
+        static {
+            CONTAINER.start();
+            redisIsStarted = true;
+        }
+
+        private Redis() {}
+
+        static String url() {
+            return "redis://" + CONTAINER.getHost() + ":" + CONTAINER.getMappedPort(6379);
+        }
+
+        static String command(String... words) {
+            try {
+                String[] all =
+                        Stream.concat(Stream.of("redis-cli"), Stream.of(words)).toArray(String[]::new);
+                return CONTAINER.execInContainer(all).getStdout().strip();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
     /** For what the service itself may not do. */
     public static JdbcClient admin() {
         return JdbcClient.create(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "postgres", "superuser"));
@@ -92,6 +128,10 @@ public class Infrastructure {
                         update event_seat set held_until = now() - interval '1 second'
                          where hold_id = '%1$s' and state = 'HELD'
                         """.formatted(hold)).update();
+        if (redisIsStarted) {
+            // The claims there would have ended at the same time.
+            Redis.command("flushall");
+        }
     }
 
     @Bean
