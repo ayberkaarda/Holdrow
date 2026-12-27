@@ -29,7 +29,7 @@ export type Step =
   | { type: 'held'; hold: Hold; isOther?: boolean }
   | { type: 'refused'; lost: string[] }
   | { type: 'problem'; problem: Problem }
-  | { type: 'ended'; how: 'expired' | 'released' };
+  | { type: 'ended'; hold: string; how: 'expired' | 'released' };
 
 export function firstOrder(seats: Availability, hold: Hold | null): Order {
   return { hold, picks: [], note: null, held: new Set(seats.held), sold: new Set(seats.sold) };
@@ -81,7 +81,11 @@ export function nextOrder(byId: ReadonlyMap<string, Seat>, order: Order, step: S
     case 'problem':
       return { ...order, note: { kind: 'problem', problem: step.problem } };
     case 'ended': {
-      const seats = order.hold?.seats.map((seat) => seat.id) ?? [];
+      // The countdown and a look at the seats can both notice the end.
+      if (order.hold?.id !== step.hold) {
+        return order;
+      }
+      const seats = order.hold.seats.map((seat) => seat.id);
       return {
         ...order,
         hold: null,

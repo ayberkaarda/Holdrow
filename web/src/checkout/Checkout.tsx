@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Hold, Purchase, Seat } from '@/api/types';
 import { api } from '@/lib/api';
 import { persist, type Problem as Cause } from '@/lib/problem';
@@ -37,6 +37,7 @@ export function Checkout({ bar, show, seats, start }: Props) {
   const [purchase, setPurchase] = useState(start.purchase);
   const [method, setMethod] = useState<Method>('card_ok');
   const [isBusy, setIsBusy] = useState(false);
+  const [hasPaid, setHasPaid] = useState(false);
   const [problem, setProblem] = useState<Cause | null>(null);
   const [isOver, setIsOver] = useState(Date.parse(start.hold.expiresAt) <= Date.parse(start.hold.now));
   const title = useRef<HTMLHeadingElement>(null);
@@ -44,6 +45,15 @@ export function Checkout({ bar, show, seats, start }: Props) {
   const here = `/checkout/${hold.id}`;
   const amount = money(hold.totalMinor, hold.currency);
   const stage = stageOf(hold, purchase, isOver);
+
+  /** After a payment that failed, this page comes back and says so. */
+  const lastStage = useRef(stage);
+  useEffect(() => {
+    if (lastStage.current === 'follow' && stage !== 'follow') {
+      title.current?.focus();
+    }
+    lastStage.current = stage;
+  }, [stage]);
 
   /** What the service knows now, for example after another tab paid or released. */
   const lookAgain = async () => {
@@ -63,7 +73,10 @@ export function Checkout({ bar, show, seats, start }: Props) {
     setProblem(null);
     const result = await persist(() => api.pay(hold.id, method));
     if (result.ok) {
+      setHasPaid(true);
       setPurchase(result.data);
+      // It says if the card was declined at once. Otherwise the next view takes the focus.
+      title.current?.focus();
     } else if (result.problem.code === 'unauthenticated') {
       router.push(signInAddress(here, 'again'));
     } else {
@@ -84,10 +97,10 @@ export function Checkout({ bar, show, seats, start }: Props) {
         seats={seats}
         start={purchase}
         isFresh
+        takesFocus={hasPaid}
         onFailed={(failed) => {
           void lookAgain().then(() => {
             setPurchase(failed);
-            setTimeout(() => title.current?.focus());
           });
         }}
       />

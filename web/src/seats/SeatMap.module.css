@@ -1,4 +1,6 @@
 .frame {
+  /* Two fingers are for the map, which comes closer itself. */
+  touch-action: pan-x pan-y;
   position: relative;
   height: 100%;
   overflow: hidden;

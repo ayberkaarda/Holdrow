@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import type { Availability, Hold, Seat } from '@/api/types';
 import { api } from '@/lib/api';
 import { useLooking, useSecondsLeft } from '@/lib/hooks';
-import { pause, persist, type Problem } from '@/lib/problem';
+import { isPassing, pause, persist, type Problem } from '@/lib/problem';
 import { saleState, type Show } from '@/lib/show';
 import { signInAddress } from '@/lib/sign-in';
 import { count, money, places } from '@/lib/words';
@@ -58,6 +58,10 @@ export function Seats({ bar, show, map, start }: Props) {
   const [sale, setSale] = useState(show.saleState);
   const head = useRef<HTMLHeadingElement>(null);
   const mapHandle = useRef<MapHandle>(null);
+  /** Whether a request for a hold is on its way, how many were answered, and whether the last answer got lost. */
+  const isAnswering = useRef(false);
+  const answers = useRef(0);
+  const isUnsure = useRef(false);
   const { hold, picks, held, sold, note } = order;
 
   const here = `/events/${show.id}/seats`;
@@ -114,24 +118,37 @@ export function Seats({ bar, show, map, start }: Props) {
     [show.id, goToCheckout],
   );
 
+  /** The button that was used last is gone when seats become held, or are not held any more. */
+  const lastHold = useRef(hold?.id);
+  useEffect(() => {
+    if (lastHold.current === hold?.id) {
+      return;
+    }
+    lastHold.current = hold?.id;
+    if (document.activeElement === document.body) {
+      head.current?.focus({ preventScroll: true });
+    }
+  }, [hold]);
+
   /** The hold is over or somebody ended it elsewhere. Says what became of it. */
   const hasEnded = async (ended: Hold) => {
     const now = await persist(() => api.findHold(ended.id));
     if (now.ok && (now.data.state === 'PAYING' || now.data.state === 'COMPLETED')) {
       goToCheckout(ended.id);
     } else if (now.ok && now.data.state === 'RELEASED') {
-      act({ type: 'ended', how: 'released' });
+      act({ type: 'ended', hold: ended.id, how: 'released' });
     } else if (
       !now.ok ||
       now.data.state === 'EXPIRED' ||
       Date.parse(now.data.expiresAt) <= Date.parse(now.data.now)
     ) {
-      act({ type: 'ended', how: 'expired' });
+      act({ type: 'ended', hold: ended.id, how: 'expired' });
     }
     setIsAsking(false);
   };
 
   const lookAtSeats = async () => {
+    const before = answers.current;
     const result = await api.availability(show.id);
     if (!result.ok) {
       setFailures((n) => n + 1);
@@ -139,6 +156,17 @@ export function Seats({ bar, show, map, start }: Props) {
     }
     setFailures(0);
     setSale(saleState(show, Date.parse(result.data.asOf)));
+    // While seats are being held, and in a look from before the answer, they can already be this customer's.
+    if (isAnswering.current || before !== answers.current) {
+      return BETWEEN_LOOKS;
+    }
+    if (isUnsure.current && picks.some((seat) => result.data.held.includes(seat))) {
+      const problem = await lookAtHold(false);
+      if (!problem || isPassing(problem)) {
+        return BETWEEN_LOOKS;
+      }
+      isUnsure.current = false;
+    }
     act({ type: 'look', seats: result.data });
     if (hold && !isBusy && hasVanished(hold, result.data)) {
       await hasEnded(hold);
@@ -153,7 +181,11 @@ export function Seats({ bar, show, map, start }: Props) {
       return;
     }
     setIsBusy(true);
+    isAnswering.current = true;
     const result = await persist(() => api.hold(show.id, picks, start.pass?.value ?? null));
+    isAnswering.current = false;
+    answers.current += 1;
+    isUnsure.current = !result.ok && isPassing(result.problem);
     setIsBusy(false);
     if (result.ok) {
       act({ type: 'held', hold: result.data });
@@ -172,7 +204,9 @@ export function Seats({ bar, show, map, start }: Props) {
         return;
       case 'hold_exists':
       case 'payment_running':
-        act({ type: 'problem', problem: (await lookAtHold(true)) ?? problem });
+        if (await lookAtHold(true)) {
+          act({ type: 'problem', problem });
+        }
         return;
       case 'pass_required':
       case 'pass_invalid':
@@ -197,7 +231,7 @@ export function Seats({ bar, show, map, start }: Props) {
     setIsBusy(false);
     setIsAsking(false);
     if (result.ok) {
-      act({ type: 'ended', how: 'released' });
+      act({ type: 'ended', hold: hold.id, how: 'released' });
       setTimeout(() => head.current?.focus());
     } else {
       await explain(result.problem);
@@ -247,6 +281,7 @@ export function Seats({ bar, show, map, start }: Props) {
       <div className={css.head}>
         {hold ? (
           <Held
+            title={head}
             hold={hold}
             first={start.seats.asOf}
             note={

@@ -31,17 +31,32 @@ interface Props {
   start: Purchase;
   /** Whether the customer has just paid. Otherwise they came to look at their tickets. */
   isFresh?: boolean;
+  /** Whether the button that led here is gone, so the focus has to go somewhere. */
+  takesFocus?: boolean;
   /** Called when nothing was paid. */
   onFailed?: (purchase: Purchase) => void;
 }
 
 /** One purchase: on its way, with its tickets, or with the money coming back. */
-export function PurchaseView({ bar, show, seats, start, isFresh = false, onFailed }: Props) {
+export function PurchaseView({
+  bar,
+  show,
+  seats,
+  start,
+  isFresh = false,
+  takesFocus = false,
+  onFailed,
+}: Props) {
   const router = useRouter();
   const [isAsking, setIsAsking] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [refusal, setRefusal] = useState<Cause | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (takesFocus) {
+      title.current?.focus();
+    }
+  }, [takesFocus]);
   const signIn = () => {
     router.push(signInAddress(isFresh ? `/checkout/${start.holdId}` : `/tickets/${start.id}`, 'again'));
   };

@@ -82,9 +82,15 @@ describe('holding seats', () => {
 
   it('puts the seats back when it is over', () => {
     const held = after(chosen, { type: 'held', hold: hold('G12') }, { type: 'look', seats: seats(['G12']) });
-    const over = after(held, { type: 'ended', how: 'expired' });
+    const over = after(held, { type: 'ended', hold: 'h', how: 'expired' });
     expect(over.note).toEqual({ kind: 'expired', seats: ['G12'] });
     expect(after(over, ...pick('G12')).picks).toEqual(['G12']);
+  });
+
+  it('ends only once', () => {
+    const held = after(chosen, { type: 'held', hold: hold('G12') });
+    const over = after(held, { type: 'ended', hold: 'h', how: 'expired' }, ...pick('G2'));
+    expect(after(over, { type: 'ended', hold: 'h', how: 'expired' })).toBe(over);
   });
 
   it('notices when another tab released the seats', () => {
