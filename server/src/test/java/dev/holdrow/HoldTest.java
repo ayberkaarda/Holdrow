@@ -1,0 +1,204 @@
+package dev.holdrow;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import dev.holdrow.Api.Client;
+import dev.holdrow.Api.Response;
+import dev.holdrow.holds.HoldExpiry;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+
+@IntegrationTest
+class HoldTest {
+
+    @Autowired
+    Api api;
+
+    @Autowired
+    HoldExpiry expiry;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    private String held(String event) {
+        return api.anybody()
+                .get("/v1/events/" + event + "/availability")
+                .expect(200)
+                .body()
+                .path("held")
+                .toString();
+    }
+
+    @Test
+    void seatsAreHeldTogetherAndGivenBackTogether() {
+        String event = api.onSale(2);
+        Client anna = api.customer();
+        JsonNode hold = anna.hold(event, "B2", "A1").expect(201).body();
+        assertThat(hold.path("state").asString()).isEqualTo("ACTIVE");
+        assertThat(hold.path("totalMinor").asLong()).isEqualTo(9_600 + 7_200);
+        assertThat(Duration.between(
+                        Instant.parse(hold.path("now").asString()),
+                        Instant.parse(hold.path("expiresAt").asString())))
+                .isBetween(Duration.ofSeconds(470), Duration.ofSeconds(480));
+        assertThat(held(event)).isEqualTo("[\"A1\",\"B2\"]");
+        assertThat(anna.get("/v1/events/" + event + "/holds/mine").text("id"))
+                .isEqualTo(hold.path("id").asString());
+
+        String path = "/v1/holds/" + hold.path("id").asString();
+        anna.delete(path).expect(204);
+        anna.delete(path).expect(204);
+        assertThat(held(event)).isEqualTo("[]");
+        assertThat(anna.get(path).text("state")).isEqualTo("RELEASED");
+        assertThat(anna.get("/v1/events/" + event + "/holds/mine").problem(404)).isEqualTo("not_found");
+        api.customer().hold(event, "A1").expect(201);
+    }
+
+    /** The shop shows which seat was lost, and the others can still be had. */
+    @Test
+    void oneTakenSeatRefusesAllAndIsNamed() {
+        String event = api.onSale(2);
+        api.customer().hold(event, "B5").expect(201);
+        Client anna = api.customer();
+        Response refused = anna.hold(event, "B4", "B5", "B6");
+        assertThat(refused.problem(409)).isEqualTo("seats_taken");
+        assertThat(refused.body().path("seats").toString()).isEqualTo("[\"B5\"]");
+        assertThat(held(event)).isEqualTo("[\"B5\"]");
+        anna.hold(event, "B4", "B6").expect(201);
+    }
+
+    @Test
+    void askingAgainIsTheSameHoldAndNotASecondOne() {
+        String event = api.onSale(2);
+        Client anna = api.customer();
+        String id = anna.hold(event, "A1", "A2").expect(201).text("id");
+        assertThat(anna.hold(event, "A2", "A1").expect(200).text("id")).isEqualTo(id);
+        assertThat(anna.hold(event, "A3").problem(409)).isEqualTo("hold_exists");
+        assertThat(held(event)).isEqualTo("[\"A1\",\"A2\"]");
+    }
+
+    @Test
+    void nobodyCanHoldMoreThanTheLimit() {
+        String event = api.onSale(1);
+        assertThat(api.customer().hold(event, "A1", "A2", "A3", "A4", "A5").problem(422))
+                .isEqualTo("too_many_seats");
+        api.customer().hold(event, "A1", "A2", "A3", "A4").expect(201);
+        api.customer()
+                .post("/v1/events/" + event + "/holds", Map.of("seats", new String[0]))
+                .expect(400);
+        api.customer().hold(event, "a b").expect(400);
+    }
+
+    @Test
+    void seatsCanOnlyBeHeldDuringTheSale() {
+        Instant now = Instant.now();
+        String later =
+                api.onSale(1, Map.of("saleOpensAt", now.plus(Duration.ofDays(1)).toString()));
+        assertThat(api.customer().hold(later, "A1").problem(409)).isEqualTo("sale_not_open");
+        String over = api.onSale(
+                1,
+                Map.of(
+                        "saleOpensAt", now.minus(Duration.ofDays(2)).toString(),
+                        "saleClosesAt", now.minus(Duration.ofDays(1)).toString()));
+        assertThat(api.customer().hold(over, "A1").problem(409)).isEqualTo("sale_closed");
+    }
+
+    @Test
+    void theHoldOfSomebodyElseCannotBeSeenOrEnded() {
+        String event = api.onSale(1);
+        String path =
+                "/v1/holds/" + api.customer().hold(event, "A1").expect(201).text("id");
+        api.customer().get(path).expect(404);
+        api.customer().delete(path).expect(404);
+        assertThat(held(event)).isEqualTo("[\"A1\"]");
+    }
+
+    /** Also if the regular run is late: another customer takes the seats without waiting for it. */
+    @Test
+    void aHoldKeepsNothingAfterItsLastMoment() {
+        String event = api.onSale(1, Map.of("holdSeconds", 1));
+        Client anna = api.customer();
+        JsonNode hold = anna.hold(event, "A1", "A2").expect(201).body();
+        Client ben = api.customer();
+        Response first = await().atMost(Duration.ofSeconds(5))
+                .until(() -> ben.hold(event, "A2", "A3"), answer -> answer.status() == 201);
+        assertThat(Instant.parse(first.text("now")))
+                .isAfterOrEqualTo(hold.path("expiresAt").asString());
+        assertThat(anna.get("/v1/holds/" + hold.path("id").asString()).text("state"))
+                .isEqualTo("EXPIRED");
+        anna.delete("/v1/holds/" + hold.path("id").asString()).expect(204);
+        assertThat(anna.get("/v1/holds/" + hold.path("id").asString()).text("state"))
+                .isEqualTo("EXPIRED");
+    }
+
+    /** The old hold is tidied up when some of its seats belong to somebody else already. */
+    @Test
+    void tidyingUpLeavesTheSeatsOfOthersAlone() {
+        String event = api.onSale(1);
+        String anna = api.customer().hold(event, "A1", "A2").expect(201).text("id");
+        String over = "statement_timestamp() - interval '1 second'";
+        JdbcClient admin = Infrastructure.admin();
+        admin.sql("update event_seat set held_until = " + over + " where hold_id = :id::uuid")
+                .param("id", anna)
+                .update();
+        admin.sql("update seat_hold set created_at = now() - interval '1 hour', expires_at = " + over
+                        + " where id = :id::uuid")
+                .param("id", anna)
+                .update();
+        String ben = api.customer().hold(event, "A2").expect(201).text("id");
+        expiry.run();
+        // The scheduled run may be working on the same rows.
+        await().atMost(Duration.ofSeconds(5)).until(() -> state(anna).equals("EXPIRED"));
+        assertThat(held(event)).isEqualTo("[\"A2\"]");
+        assertThat(jdbc.sql(
+                                "select hold_id::text from event_seat where event_id = :event::uuid and hold_id is not null")
+                        .param("event", event)
+                        .query(String.class)
+                        .list())
+                .containsExactly(ben);
+    }
+
+    private String state(String hold) {
+        return jdbc.sql("select state from seat_hold where id = :id::uuid")
+                .param("id", hold)
+                .query(String.class)
+                .single();
+    }
+
+    /** What a mistake in the service could try. */
+    @Test
+    void theDatabaseRefusesASecondOwner() {
+        String event = api.onSale(1);
+        String hold = api.customer().hold(event, "A1").expect(201).text("id");
+        String other = api.onSale(1);
+        for (String statement : new String[] {
+            // A second row for the seat.
+            "insert into event_seat (event_id, seat_id, venue_id, category, state, hold_id, held_until)"
+                    + " select event_id, seat_id, venue_id, category, state, hold_id, held_until from event_seat"
+                    + " where event_id = '%1$s' and seat_id = 'A1'",
+            // The hold of another event.
+            "update event_seat set state = 'HELD', hold_id = '%2$s', held_until = now()"
+                    + " where event_id = '%3$s' and seat_id = 'A1'",
+            "update event_seat set state = 'AVAILABLE' where hold_id = '%2$s'",
+            "update event_seat set held_until = null where hold_id = '%2$s'",
+            // A second active hold of the same customer.
+            "insert into seat_hold (event_id, customer, expires_at)"
+                    + " select event_id, customer, expires_at from seat_hold where id = '%2$s'",
+            "delete from seat_hold",
+            "delete from event_seat",
+            "update seat_hold set expires_at = expires_at + interval '1 day'",
+            "update price_category set amount_minor = 1"
+        }) {
+            assertThatThrownBy(() ->
+                            jdbc.sql(statement.formatted(event, hold, other)).update())
+                    .as(statement)
+                    .isNotNull();
+        }
+    }
+}

@@ -1,0 +1,941 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Holdrow API",
+    "description" : "Events, seats and holds. Everybody may look; holding seats needs an access token. Amounts are in the smallest unit of the currency.",
+    "version" : "v1"
+  },
+  "servers" : [
+    {
+      "url" : "/"
+    }
+  ],
+  "security" : [
+    {
+      "token" : [ ]
+    }
+  ],
+  "paths" : {
+    "/v1/venues" : {
+      "post" : {
+        "tags" : [
+          "catalog-controller"
+        ],
+        "operationId" : "addVenue",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateVenueRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Venue"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events" : {
+      "get" : {
+        "tags" : [
+          "catalog-controller"
+        ],
+        "operationId" : "events",
+        "parameters" : [
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventList"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "catalog-controller"
+        ],
+        "operationId" : "addEvent",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateEventRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{event}/holds" : {
+      "post" : {
+        "tags" : [
+          "hold-controller"
+        ],
+        "operationId" : "hold",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HoldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/holds/{hold}" : {
+      "get" : {
+        "tags" : [
+          "hold-controller"
+        ],
+        "operationId" : "find",
+        "parameters" : [
+          {
+            "name" : "hold",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [
+          "hold-controller"
+        ],
+        "operationId" : "release",
+        "parameters" : [
+          {
+            "name" : "hold",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{event}" : {
+      "get" : {
+        "tags" : [
+          "catalog-controller"
+        ],
+        "operationId" : "event",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{event}/seats" : {
+      "get" : {
+        "tags" : [
+          "catalog-controller"
+        ],
+        "operationId" : "seats",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeatMap"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{event}/holds/mine" : {
+      "get" : {
+        "tags" : [
+          "hold-controller"
+        ],
+        "operationId" : "mine",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Hold"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/events/{event}/availability" : {
+      "get" : {
+        "tags" : [
+          "catalog-controller"
+        ],
+        "operationId" : "availability",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Availability"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "CreateVenueRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "city" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "seats" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NewSeat"
+            },
+            "maxItems" : 20000,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "city",
+          "name",
+          "seats"
+        ]
+      },
+      "NewSeat" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "pattern" : "[A-Za-z0-9-]{1,20}"
+          },
+          "section" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          },
+          "row" : {
+            "type" : "string",
+            "maxLength" : 10,
+            "minLength" : 0
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 100000,
+            "minimum" : -100000
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 100000,
+            "minimum" : -100000
+          },
+          "angle" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 7,
+            "minimum" : -7
+          }
+        },
+        "required" : [
+          "id",
+          "row",
+          "section"
+        ]
+      },
+      "Venue" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "city",
+          "id",
+          "name"
+        ]
+      },
+      "CreateEventRequest" : {
+        "type" : "object",
+        "properties" : {
+          "venueId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "doorsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "saleOpensAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "saleClosesAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "seatsPerCustomer" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 20,
+            "minimum" : 1
+          },
+          "holdSeconds" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3600,
+            "minimum" : 1
+          },
+          "currency" : {
+            "type" : "string",
+            "pattern" : "[A-Z]{3}"
+          },
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NewCategory"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "categories",
+          "currency",
+          "doorsAt",
+          "name",
+          "saleClosesAt",
+          "saleOpensAt",
+          "startsAt",
+          "venueId"
+        ]
+      },
+      "NewCategory" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          },
+          "amountMinor" : {
+            "type" : "integer",
+            "format" : "int64",
+            "maximum" : 100000000,
+            "minimum" : 0
+          },
+          "sections" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 50,
+              "minLength" : 0
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "name",
+          "sections"
+        ]
+      },
+      "Category" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "amountMinor" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "amountMinor",
+          "name"
+        ]
+      },
+      "Event" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "venue" : {
+            "$ref" : "#/components/schemas/Venue"
+          },
+          "doorsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "saleOpensAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "saleClosesAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "saleState" : {
+            "type" : "string",
+            "enum" : [
+              "NOT_YET_OPEN",
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "seatsPerCustomer" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "holdSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Category"
+            }
+          }
+        },
+        "required" : [
+          "categories",
+          "currency",
+          "doorsAt",
+          "holdSeconds",
+          "id",
+          "name",
+          "saleClosesAt",
+          "saleOpensAt",
+          "saleState",
+          "seatsPerCustomer",
+          "startsAt",
+          "venue"
+        ]
+      },
+      "HoldRequest" : {
+        "type" : "object",
+        "properties" : {
+          "seats" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "pattern" : "[A-Za-z0-9-]{1,20}"
+            },
+            "maxItems" : 20,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "seats"
+        ]
+      },
+      "HeldSeat" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "amountMinor" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "amountMinor",
+          "category",
+          "id"
+        ]
+      },
+      "Hold" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "eventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [
+              "ACTIVE",
+              "RELEASED",
+              "EXPIRED"
+            ]
+          },
+          "seats" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HeldSeat"
+            }
+          },
+          "totalMinor" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "now" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "currency",
+          "eventId",
+          "expiresAt",
+          "id",
+          "now",
+          "seats",
+          "state",
+          "totalMinor"
+        ]
+      },
+      "EventList" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Event"
+            }
+          }
+        },
+        "required" : [
+          "items"
+        ]
+      },
+      "Seat" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "section" : {
+            "type" : "string"
+          },
+          "row" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "angle" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "SeatMap" : {
+        "type" : "object",
+        "properties" : {
+          "seats" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Seat"
+            }
+          }
+        }
+      },
+      "Availability" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "held" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "sold" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [
+          "asOf",
+          "held",
+          "sold"
+        ]
+      },
+      "Problem" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string",
+            "description" : "For people"
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "Stable, for programs"
+          },
+          "seats" : {
+            "type" : "array",
+            "description" : "Which seats, if the code is seats_taken or unknown_seats",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "violations" : {
+            "type" : "array",
+            "description" : "What is wrong with which field, if the request is invalid",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "field" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "field",
+                "message"
+              ]
+            }
+          }
+        },
+        "required" : [
+          "code",
+          "detail",
+          "status",
+          "title"
+        ]
+      }
+    },
+    "securitySchemes" : {
+      "token" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}
