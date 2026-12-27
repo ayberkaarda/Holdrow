@@ -34,11 +34,15 @@ export function setup() {
   const venue = http.get(`${API}/v1/events`).json('items.0.venue.id');
   const at = (days) => new Date(Date.now() + days * 24 * 3600 * 1000).toISOString();
   const events = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 6; i++) {
     const created = post(`${API}/v1/events`, {
-      venueId: venue, name: `Failures ${i}`, doorsAt: at(90), startsAt: at(91), saleOpensAt: at(-1), saleClosesAt: at(89),
+      venueId: venue, name: `Failures ${__ENV.RUN} ${i}`, doorsAt: at(90), startsAt: at(91), saleOpensAt: at(-1), saleClosesAt: at(89),
       seatsPerCustomer: 4, holdSeconds: 30, currency: 'EUR',
-      categories: [{ name: 'All', amountMinor: 5000, sections: ['front', 'stalls', 'side', 'rear'] }],
+      // Different prices, so that a wrong seat is also a wrong amount.
+      categories: [
+        { name: 'Front', amountMinor: 9600, sections: ['front'] }, { name: 'Stalls', amountMinor: 7200, sections: ['stalls'] },
+        { name: 'Side', amountMinor: 5800, sections: ['side'] }, { name: 'Rear', amountMinor: 3800, sections: ['rear'] },
+      ],
     }, organizer);
     if (created.status !== 201) throw new Error(created.body);
     events.push(created.json('id'));
@@ -50,7 +54,9 @@ export function setup() {
 export default function ({ events, seats }) {
   sleep(Math.random());
   const token = post(`${SANDBOX}/tokens`, { subject: `failures ${__VU} ${__ITER}` }).json('accessToken');
-  const hold = post(`${API}/v1/events/${any(events)}/holds`, { seats: [any(seats)] }, token);
+  const first = Math.floor(Math.random() * seats.length);
+  const wanted = seats.slice(first, first + 1 + Math.floor(Math.random() * 4));
+  const hold = post(`${API}/v1/events/${any(events)}/holds`, { seats: wanted }, token);
   if (hold.status !== 201) return;
   // Some requests get no answer. Asking again must not begin a second payment.
   let purchase;

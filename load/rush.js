@@ -36,7 +36,7 @@ const get = (url, token) => http.get(url, headers(token));
 
 /** Notes everything that is neither a success nor a fair refusal. */
 function check(answer) {
-  if (answer.status === 0 || answer.status === 429 || answer.status >= 500) (failures[answer.status] || failed).add(1);
+  if (answer.status !== 409 && (answer.status === 0 || answer.status >= 400)) (failures[answer.status] || failed).add(1);
   return answer;
 }
 
@@ -119,6 +119,7 @@ function buy({ event, seats }, token) {
     if (i) sleep(1);
     purchase = check(post(`${API}/v1/holds/${hold}/purchase`, { paymentMethod: 'card_ok' }, token));
   }
+  if (purchase.status === 0 || purchase.status >= 300) return 'not_paid';
   for (let i = 0; i < 120; i++) {
     const now = check(get(`${API}/v1/purchases/${purchase.json('id')}`, token));
     if (now.status === 200 && now.json('state') === 'CONFIRMED') {
@@ -133,7 +134,12 @@ function buy({ event, seats }, token) {
 export default function (data) {
   // Everybody has signed in before the sale opens.
   sleep(Math.random() * SIGN_IN);
-  const token = post(`${SANDBOX}/tokens`, { subject: `rush ${data.run} ${__VU}` }).json('accessToken');
+  let signedIn = check(post(`${SANDBOX}/tokens`, { subject: `rush ${data.run} ${__VU}` }));
+  for (let i = 0; i < 10 && signedIn.status !== 200; i++) {
+    sleep(1);
+    signedIn = check(post(`${SANDBOX}/tokens`, { subject: `rush ${data.run} ${__VU}` }));
+  }
+  const token = signedIn.json('accessToken');
   sleep(Math.max(0, SIGN_IN + 5 - (Date.now() - data.run) / 1000) + Math.random() * ARRIVE);
   const begin = Date.now();
   outcomes[buy(data, token)].add(1);
@@ -150,6 +156,7 @@ export function handleSummary({ metrics }) {
     stdout: `${JSON.stringify({
       customers: CUSTOMERS, arriveWithin: ARRIVE, room: ROOM,
       bought: count('bought'), soldOut: count('sold_out'), gaveUp: count('gave_up'), notPaid: count('not_paid'),
+      lost: CUSTOMERS - ['bought', 'sold_out', 'gave_up', 'not_paid'].reduce((sum, name) => sum + count(name), 0),
       attempts: count('attempts'), 
       busy: count('busy'), noAnswer: count('no_answer'), tooMany: count('too_many'), failed: count('failed'),
       requests: count('http_reqs'), look: times('looked_ms'), hold: times('held_ms'), refuse: times('refused_ms'),
