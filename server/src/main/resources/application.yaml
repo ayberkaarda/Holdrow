@@ -139,6 +139,8 @@ management:
   opentelemetry:
     resource-attributes:
       service.name: holdrow
+      # Without it the numbers of several instances overwrite each other. In a container this is its ID.
+      service.instance.id: ${HOLDROW_INSTANCE:${HOSTNAME:local}}
     tracing:
       export:
         otlp:

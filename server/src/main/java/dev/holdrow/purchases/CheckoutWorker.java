@@ -126,6 +126,13 @@ public class CheckoutWorker {
             };
             service.ended(task.id(), status);
             if (status == PaymentStatus.PENDING) {
+                if (task.attempts() >= MANY) {
+                    LOG.warn(
+                            "Purchase {} is still in state {} after {} attempts, the provider says that it is pending",
+                            task.id(),
+                            task.state(),
+                            task.attempts());
+                }
                 tryAgain(task);
             }
         } catch (RuntimeException e) {

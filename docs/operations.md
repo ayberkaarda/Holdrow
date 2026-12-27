@@ -24,6 +24,7 @@ A separate run changes the database schema, with the credentials of the owner ro
 | `HOLDROW_PASS_SECRET` | | Signs the passes of waiting rooms. The same for all instances, at least 32 characters |
 | `HOLDROW_PAYMENTS_SECRET` | | Checks the callbacks of the payment provider, at least 32 characters |
 | `HOLDROW_TELEMETRY`, `HOLDROW_OTLP` | `false`, `http://localhost:4318` | Sends metrics and traces with OTLP, and where to |
+| `HOLDROW_INSTANCE` | host name | Tells the metrics of several instances apart |
 | `HOLDROW_TRACE_SAMPLING` | 1.0 | Share of requests that are traced. Lower it under load |
 
 ## Seeing what happens
