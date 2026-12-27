@@ -7,7 +7,7 @@ Holdrow sells seats for events where thousands of people want the same ones with
 1. **No seat is sold twice.** Each seat of an event is one row, and the row names at most one hold.
 2. **All or nothing.** A customer gets all of the seats that they asked for together, or none.
 3. **A hold ends at its time**, whether or not anything has tidied up by then.
-4. **Nobody pays without getting seats or the money back.** This holds when the service dies at any point, as long as it is started again and the provider answers some day.
+4. **Nobody pays without getting seats or the money back.** This holds when the service dies at any point, as long as it is started again and the provider answers some day and keeps to its answer.
 
 ## Parts
 
