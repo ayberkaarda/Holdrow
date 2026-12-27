@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compares the hold strategies. Takes about five minutes after the images are built and prints a Markdown table with the
-# median of the rounds. The strategies take turns, so whatever else the computer does hits all of them.
+# median of the rounds, which should be a multiple of three. The strategies take turns, so whatever else the computer does hits all of them.
 set -eu
 cd "$(dirname "$0")/.."
 ROUNDS=${ROUNDS:-3}
@@ -30,4 +30,6 @@ for round in $(seq "$ROUNDS"); do
   done
 done
 compose exec -T postgres psql -U postgres -d holdrow -Atc "select 'seats still held: ' || count(*) from event_seat where state <> 'AVAILABLE'"
+rows=$(wc -l <load/results.jsonl)
+[ "$rows" -eq $((ROUNDS * 6)) ] || { echo "Only $rows of $((ROUNDS * 6)) runs have a result" >&2; exit 1; }
 awk -f load/table.awk load/results.jsonl

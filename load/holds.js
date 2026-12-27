@@ -9,14 +9,16 @@ const SANDBOX = 'http://sandbox:8070';
 const HIGH = __ENV.LOAD === 'high';
 const CUSTOMERS = Number(__ENV.CUSTOMERS || 100);
 
-const time = new Trend('hold_ms', true);
+const SECONDS = parseInt(__ENV.DURATION || '12s', 10);
+const heldTime = new Trend('held_ms', true);
+const refusedTime = new Trend('refused_ms', true);
 const conflicts = new Rate('conflicts');
 const held = new Counter('held');
 const refused = new Counter('refused');
 const failed = new Counter('failed');
 
 export const options = {
-  scenarios: { customers: { executor: 'constant-vus', vus: CUSTOMERS, duration: __ENV.DURATION || '12s', gracefulStop: '5s' } },
+  scenarios: { customers: { executor: 'constant-vus', vus: CUSTOMERS, duration: `${SECONDS}s`, gracefulStop: '5s' } },
   summaryTrendStats: ['med', 'p(95)', 'p(99)'],
 };
 
@@ -61,29 +63,36 @@ export default function (data) {
   let second = any(data.seats);
   while (second === first) second = any(data.seats);
   const answer = post(`${API}/v1/events/${any(data.events)}/holds`, { seats: [first, second] }, token);
-  time.add(answer.timings.duration);
   conflicts.add(answer.status === 409);
   if (answer.status === 201) {
     held.add(1);
+    heldTime.add(answer.timings.duration);
     sleep(0.05);
-    http.del(`${API}/v1/holds/${answer.json('id')}`, null, { headers: { Authorization: `Bearer ${token}` } });
+    const released = http.del(`${API}/v1/holds/${answer.json('id')}`, null, { headers: { Authorization: `Bearer ${token}` } });
+    if (released.status !== 204) failed.add(1);
   } else if (answer.status === 409) {
     refused.add(1);
+    refusedTime.add(answer.timings.duration);
+    sleep(0.05);
   } else {
     failed.add(1);
   }
 }
 
 export function handleSummary({ metrics }) {
-  const count = (name) => metrics[name]?.values ?? { count: 0, rate: 0 };
-  const t = metrics.hold_ms.values;
+  const count = (name) => metrics[name]?.values.count ?? 0;
+  const times = (name, prefix) => {
+    const values = metrics[name]?.values ?? {};
+    const of = (key) => Number((values[key] ?? 0).toFixed(1));
+    return { [`${prefix}p50`]: of('med'), [`${prefix}p95`]: of('p(95)'), [`${prefix}p99`]: of('p(99)') };
+  };
   return {
     stdout: `${JSON.stringify({
       strategy: __ENV.STRATEGY, load: __ENV.LOAD,
-      perSecond: Math.round(count('held').rate + count('refused').rate), heldPerSecond: Math.round(count('held').rate),
+      // Not the rate of k6, which also counts the time that setup takes.
+      heldPerSecond: Math.round(count('held') / SECONDS), refusedPerSecond: Math.round(count('refused') / SECONDS),
       conflicts: Number((100 * metrics.conflicts.values.rate).toFixed(1)),
-      p50: Number(t.med.toFixed(1)), p95: Number(t['p(95)'].toFixed(1)), p99: Number(t['p(99)'].toFixed(1)),
-      failed: count('failed').count,
+      ...times('held_ms', 'held_'), ...times('refused_ms', 'refused_'), failed: count('failed'),
     })}\n`,
   };
 }
