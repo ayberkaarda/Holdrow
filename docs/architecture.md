@@ -16,7 +16,7 @@ flowchart LR
     customer([Customer]) --> server
     organizer([Organizer]) --> server
     subgraph holdrow [Holdrow]
-        server[server: catalog, holds, purchases, payments, limits, security]
+        server[server: catalog, holds, purchases, payments, limits, waiting rooms, security]
         domain[domain: rules without a framework]
         server --> domain
     end
@@ -44,6 +44,8 @@ erDiagram
     venue ||--o{ event : hosts
     event ||--|{ price_category : has
     event ||--|{ event_seat : sells
+    event ||--o| waiting_room : "may have"
+    waiting_room ||--o{ waiting : "has a line of"
     seat ||--o{ event_seat : "is sold as"
     price_category ||--o{ event_seat : prices
     seat_hold ||--|{ seat_hold_seat : "was about"
@@ -77,6 +79,28 @@ erDiagram
 ```
 
 The service connects with a role that can neither delete anything nor change prices, halls or the end of a hold. A trigger refuses to take a seat from a hold that has not ended. Another role owns the schema and is only used by the container that migrates it.
+
+## Waiting
+
+An event can have a waiting room. Then holding seats needs a pass.
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant S as Service
+    participant P as PostgreSQL
+    C->>S: POST /v1/events/{id}/line
+    S->>P: a place at the end
+    S-->>C: WAITING, position 212, about 5 minutes
+    loop every second
+        S->>P: lock the room, let in as many as the pace allows
+    end
+    C->>S: GET /v1/events/{id}/line/mine
+    S-->>C: ADMITTED with a signed pass for five minutes
+    C->>S: POST /v1/events/{id}/holds with Holdrow-Pass
+```
+
+The reasons are in [ADR-0007](adr/0007-waiting-room.md).
 
 ## Holding seats
 
@@ -138,6 +162,8 @@ All states and the reasons are in [ADR-0004](adr/0004-checkout-is-a-stored-saga.
 | A client sends its request twice | The second one returns the same hold | `HoldTest`, `HoldRaceTest` |
 | A customer opens two tabs to get more seats | One hold per customer and event, enforced by an index | `HoldRaceTest` |
 | A client sends too many requests | `429`, counted over all instances, or by each one if Redis is away | `RateLimitTest`, `RateLimitTest` of the domain |
+| Several instances let people in at once | Together they keep the pace | `WaitingRoomTest`, `AdmissionTest` |
+| Somebody makes up a pass, or uses that of another person | `403` | `WaitingRoomTest` |
 | A customer buys several times to get more tickets | `409` with code `purchase_limit` | `CheckoutTest` |
 | Redis stops, forgets everything or was never there | Only for the strategy that uses it: the database decides alone, nobody waits long | `RedisFailureTest`, `RedisNeverThereTest` |
 | Tidying up is late or stands still | A hold that is over counts as free for the next customer | `HoldTest` |
