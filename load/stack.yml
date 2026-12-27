@@ -1,0 +1,17 @@
+# On top of docker-compose.yml, for failures.sh and rush.sh: k6, and a service without limits for requests.
+services:
+  server:
+    environment:
+      # All customers come from one address and do not think.
+      HOLDROW_LIMIT_ADDRESS: 1000000
+      HOLDROW_LIMIT_ADDRESS_AT_ONCE: 1000000
+      HOLDROW_LIMIT_CUSTOMER: 1000000
+      HOLDROW_LIMIT_CUSTOMER_AT_ONCE: 1000000
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    # Thousands of customers need memory, and it must not be that of the service.
+    mem_limit: 5g
+    volumes:
+      - ./load:/load

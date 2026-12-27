@@ -66,9 +66,10 @@ public class RateLimits {
     }
 
     private long alone(String key, RateLimit limit) {
-        long now = System.nanoTime() / 1_000;
         long[] wait = new long[1];
         local.asMap().compute(key, (_, doneAt) -> {
+            // Not before: with many requests from one address the turn can come long after the question.
+            long now = System.nanoTime() / 1_000;
             Decision decision = limit.decide(doneAt == null ? now : doneAt, now);
             wait[0] = decision.waitMicros();
             return decision.doneAt();

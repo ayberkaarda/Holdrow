@@ -115,6 +115,9 @@ services:
       HOLDROW_HOLD_STRATEGY: ${HOLDROW_HOLD_STRATEGY:-optimistic}
       HOLDROW_PAYMENTS_SECRET: ${HOLDROW_PAYMENTS_SECRET:-payments-change-me-0123456789abcdef}
       HOLDROW_PASS_SECRET: ${HOLDROW_PASS_SECRET:-passes-change-me-0123456789abcdef}
+      # Set to true together with `--profile observability`.
+      HOLDROW_TELEMETRY: ${HOLDROW_TELEMETRY:-false}
+      HOLDROW_OTLP: http://telemetry:4318
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
       - "127.0.0.1:${HOLDROW_PORT:-8080}:8080"
@@ -146,6 +149,19 @@ services:
     depends_on:
       server:
         condition: service_healthy
+
+  # Grafana with stores for metrics and traces: docker compose --profile observability up
+  telemetry:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: ["observability"]
+    healthcheck:
+      # The image brings the check itself, but gives up early on a busy computer.
+      start_period: 180s
+    ports:
+      - "127.0.0.1:${HOLDROW_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./deploy/grafana/holdrow.json:/otel-lgtm/grafana/conf/provisioning/dashboards/holdrow.json:ro
+      - ./deploy/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/holdrow.yaml:ro
 
 volumes:
   pgdata:

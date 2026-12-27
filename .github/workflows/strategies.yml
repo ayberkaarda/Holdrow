@@ -3,7 +3,7 @@ name: Strategies
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["load/**"]
+    paths: [load/holds.js, load/compare.sh, load/compose.yml, load/table.awk]
 permissions:
   contents: read
 concurrency:

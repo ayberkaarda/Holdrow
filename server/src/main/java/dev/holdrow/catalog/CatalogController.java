@@ -25,8 +25,12 @@ class CatalogController {
 
     private final Catalog catalog;
 
+    /** While a sale is running, everybody looks at the hall again and again. */
+    private final SharedReads<UUID, Availability> availability;
+
     CatalogController(Catalog catalog) {
         this.catalog = catalog;
+        this.availability = new SharedReads<>(catalog::availability);
     }
 
     @PostMapping("/v1/venues")
@@ -61,6 +65,6 @@ class CatalogController {
 
     @GetMapping("/v1/events/{event}/availability")
     Availability availability(@PathVariable UUID event) {
-        return catalog.availability(event);
+        return availability.get(event);
     }
 }

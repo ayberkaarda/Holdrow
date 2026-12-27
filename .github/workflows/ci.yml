@@ -63,3 +63,19 @@ jobs:
       - name: Logs
         if: failure()
         run: docker compose logs --no-color
+
+  failures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # The strategy that has the most to lose when Redis stops.
+      HOLDROW_HOLD_STRATEGY: redis
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 240 server && docker compose run --rm seed
+      - name: Kill the service while people buy, and compare the money with the tickets
+        run: load/failures.sh
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color --tail 2000 server sandbox
