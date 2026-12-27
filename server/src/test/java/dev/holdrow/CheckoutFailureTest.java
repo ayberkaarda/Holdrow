@@ -97,7 +97,7 @@ class CheckoutFailureTest {
     @ParameterizedTest
     @ValueSource(longs = {11, 12})
     void moneyAndTicketsFitWhateverHappens(long seed) throws Exception {
-        String event = api.onSale(2);
+        String event = api.onSale(3);
         Random random = new Random(seed);
         List<Callable<String>> customers = new ArrayList<>();
         for (int i = 0; i < 60; i++) {
@@ -129,6 +129,11 @@ class CheckoutFailureTest {
                 return id;
             });
         }
+        // One who is refused for sure, so that every ending occurs.
+        Client refused = api.customer();
+        customers.add(() -> refused.pay(refused.hold(event, "C1").expect(201).text("id"), "declined")
+                .expect(202)
+                .text("id"));
         List<String> purchases =
                 Parallel.run(customers).stream().filter(id -> !id.isEmpty()).toList();
         assertThat(purchases).hasSizeGreaterThan(5);
