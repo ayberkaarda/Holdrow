@@ -136,6 +136,25 @@ class CheckoutFailureTest {
                         select count(*) from purchase
                          where event_id = :event::uuid and state in ('PAYING', 'CANCELLING', 'REFUNDING')
                         """, event) == 0);
+        // Some of those who have tickets give them back.
+        List<String> confirmed = jdbc.sql(
+                        "select customer from purchase where event_id = :event::uuid and state = 'CONFIRMED' order by id")
+                .param("event", event)
+                .query(String.class)
+                .list();
+        for (String customer : confirmed.subList(0, confirmed.size() / 2)) {
+            Client client = api.customer(customer);
+            String id = client.get("/v1/purchases")
+                    .body()
+                    .path("items")
+                    .get(0)
+                    .path("id")
+                    .asString();
+            client.post("/v1/purchases/" + id + "/cancel", null).expect(200);
+        }
+        await().atMost(Duration.ofSeconds(60)).until(() -> count("""
+                        select count(*) from purchase where event_id = :event::uuid and state = 'REFUNDING'
+                        """, event) == 0);
         for (String id : purchases) {
             String state = jdbc.sql("select state from purchase where id = :id::uuid")
                     .param("id", id)
@@ -153,7 +172,7 @@ class CheckoutFailureTest {
                         .query(String.class)
                         .list())
                 .as("without these endings the test shows little")
-                .contains("CONFIRMED", "FAILED");
+                .containsExactlyInAnyOrder("CONFIRMED", "FAILED", "REFUNDED");
         // A sold seat has a valid ticket of a confirmed purchase, and the other way round.
         assertThat(count("""
                         select count(*) from event_seat s

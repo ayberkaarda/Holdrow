@@ -120,6 +120,14 @@ final class FakeProvider {
             case "declined" -> end(payment, PaymentStatus.DECLINED);
             // The test decides when it ends. Only the first of them can be cancelled.
             case "open", "unstoppable" -> payment.status;
+            case "takes_a_while" -> {
+                try {
+                    Thread.sleep(700);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                yield end(payment, PaymentStatus.SUCCEEDED);
+            }
             case "lost_answer" -> {
                 PaymentStatus paid = end(payment, PaymentStatus.SUCCEEDED);
                 yield payment.payRequests == 1 ? null : paid;

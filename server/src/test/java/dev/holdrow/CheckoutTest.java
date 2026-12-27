@@ -101,8 +101,50 @@ class CheckoutTest {
         Client anna = api.customer();
         String id = late(anna, event);
         FakeProvider.end(id, PaymentStatus.SUCCEEDED);
-        assertThat(settled(anna, id).text("state")).isEqualTo("CONFIRMED");
+        Response bought = settled(anna, id);
+        assertThat(bought.text("state")).isEqualTo("CONFIRMED");
+        assertThat(bought.text("reason")).as("nothing is missing").isEmpty();
         assertThat(api.customer().hold(event, "A1").problem(409)).isEqualTo("seats_taken");
+    }
+
+    /** The provider was away for so long that nobody can use the tickets any more. */
+    @Test
+    void lateMoneyGoesBackWhenTheDoorsAreOpen() {
+        String event = api.onSale(1);
+        Client anna = api.customer();
+        String id = late(anna, event);
+        openDoors(event);
+        FakeProvider.end(id, PaymentStatus.SUCCEEDED);
+        Response refunded = settled(anna, id);
+        assertThat(refunded.text("state")).isEqualTo("REFUNDED");
+        assertThat(refunded.text("reason")).isEqualTo("TIME_IS_OVER");
+        assertThat(FakeProvider.status(id)).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(available(event).path("sold")).isEmpty();
+    }
+
+    /** The seats are not kept any more, so asking for them again must not look like a hold. */
+    @Test
+    void whoStillPaysAfterTheEndCannotHoldAgain() {
+        String event = api.onSale(1);
+        Client anna = api.customer();
+        String id = late(anna, event);
+        assertThat(anna.hold(event, "A1", "A2").problem(409)).isEqualTo("payment_running");
+        assertThat(anna.hold(event, "A3").problem(409)).isEqualTo("payment_running");
+        FakeProvider.end(id, PaymentStatus.DECLINED);
+        settled(anna, id);
+        anna.hold(event, "A3").expect(201);
+    }
+
+    /** Many looks for unfinished purchases happen while the provider thinks. Only the first one gets this purchase. */
+    @Test
+    void theLeaseKeepsOthersAway() {
+        String event = api.onSale(1);
+        Client anna = api.customer();
+        String id = anna.pay(anna.hold(event, "A1").expect(201).text("id"), "takes_a_while")
+                .expect(202)
+                .text("id");
+        assertThat(settled(anna, id).text("state")).isEqualTo("CONFIRMED");
+        assertThat(FakeProvider.payRequests(id)).isEqualTo(1);
     }
 
     @Test
@@ -154,10 +196,7 @@ class CheckoutTest {
                 .expect(202)
                 .text("id");
         settled(anna, id);
-        Infrastructure.admin()
-                .sql("update event set doors_at = now() - interval '1 minute' where id = :id::uuid")
-                .param("id", event)
-                .update();
+        openDoors(event);
         assertThat(anna.post("/v1/purchases/" + id + "/cancel", null).problem(409))
                 .isEqualTo("too_late");
     }
@@ -233,6 +272,13 @@ class CheckoutTest {
         Infrastructure.endHold(hold);
         await().until(() -> customer.get("/v1/purchases/" + id).text("state"), state -> state.equals("CANCELLING"));
         return id;
+    }
+
+    private static void openDoors(String event) {
+        Infrastructure.admin()
+                .sql("update event set doors_at = now() - interval '1 minute' where id = :id::uuid")
+                .param("id", event)
+                .update();
     }
 
     private Response settled(Client customer, String purchase) {
