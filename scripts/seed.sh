@@ -59,4 +59,14 @@ post /v1/events >/dev/null <<BODY
   {"name":"Side balcony","amountMinor":5800,"sections":["side"]},
   {"name":"Rear balcony","amountMinor":3800,"sections":["rear"]}]}
 BODY
+# The second night has a waiting room.
+post /v1/events >/dev/null <<BODY
+{"venueId":"$venue","name":"Tevren, second night","doorsAt":"$(at $((61 * day - 3600)))","startsAt":"$(at $((61 * day)))",
+ "saleOpensAt":"$(at -3600)","saleClosesAt":"$(at $((61 * day - 3600)))","seatsPerCustomer":4,"holdSeconds":480,
+ "admittedPerMinute":40,"currency":"EUR","categories":[
+  {"name":"Front stalls","amountMinor":9600,"sections":["front"]},
+  {"name":"Stalls","amountMinor":7200,"sections":["stalls"]},
+  {"name":"Side balcony","amountMinor":5800,"sections":["side"]},
+  {"name":"Rear balcony","amountMinor":3800,"sections":["rear"]}]}
+BODY
 echo "Sample data loaded"

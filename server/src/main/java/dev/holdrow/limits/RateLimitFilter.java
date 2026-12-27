@@ -31,11 +31,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return RateLimitFilter.class.getName() + System.identityHashCode(this);
     }
 
-    /** The payment provider calls for many customers, and its signature is checked. The operator has another port. */
+    /** The payment provider calls for many customers, and its signature is checked. It never sends an access token. */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return path.equals("/v1/payment-callbacks") || path.startsWith("/actuator/");
+        return request.getRequestURI().equals("/v1/payment-callbacks")
+                && request.getHeader(HttpHeaders.AUTHORIZATION) == null;
     }
 
     @Override

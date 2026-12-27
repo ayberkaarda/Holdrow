@@ -230,6 +230,47 @@
         }
       }
     },
+    "/v1/events/{event}/line" : {
+      "post" : {
+        "tags" : [
+          "line-controller"
+        ],
+        "operationId" : "join",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Place"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/{event}/holds" : {
       "post" : {
         "tags" : [
@@ -244,6 +285,17 @@
             "schema" : {
               "type" : "string",
               "format" : "uuid"
+            }
+          },
+          {
+            "name" : "Holdrow-Pass",
+            "in" : "header",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -521,12 +573,85 @@
         }
       }
     },
+    "/v1/events/{event}/line/mine" : {
+      "get" : {
+        "tags" : [
+          "line-controller"
+        ],
+        "operationId" : "mine",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Place"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [
+          "line-controller"
+        ],
+        "operationId" : "leave",
+        "parameters" : [
+          {
+            "name" : "event",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/{event}/holds/mine" : {
       "get" : {
         "tags" : [
           "hold-controller"
         ],
-        "operationId" : "mine",
+        "operationId" : "mine_1",
         "parameters" : [
           {
             "name" : "event",
@@ -853,6 +978,12 @@
             "type" : "string",
             "pattern" : "[A-Z]{3}"
           },
+          "admittedPerMinute" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1
+          },
           "categories" : {
             "type" : "array",
             "items" : {
@@ -967,6 +1098,13 @@
           "currency" : {
             "type" : "string"
           },
+          "admittedPerMinute" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int32"
+          },
           "categories" : {
             "type" : "array",
             "items" : {
@@ -975,6 +1113,7 @@
           }
         },
         "required" : [
+          "admittedPerMinute",
           "categories",
           "currency",
           "doorsAt",
@@ -987,6 +1126,73 @@
           "seatsPerCustomer",
           "startsAt",
           "venue"
+        ]
+      },
+      "Place" : {
+        "type" : "object",
+        "properties" : {
+          "eventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [
+              "WAITING",
+              "ADMITTED",
+              "EXPIRED",
+              "LEFT",
+              "SALE_CLOSED"
+            ]
+          },
+          "position" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int32"
+          },
+          "waitSeconds" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "askAgainSeconds" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          },
+          "perMinute" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pass" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "passExpiresAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "askAgainSeconds",
+          "eventId",
+          "pass",
+          "passExpiresAt",
+          "perMinute",
+          "position",
+          "state",
+          "waitSeconds"
         ]
       },
       "HoldRequest" : {

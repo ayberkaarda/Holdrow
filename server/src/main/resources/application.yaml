@@ -63,6 +63,11 @@ holdrow:
     customer:
       per-second: ${HOLDROW_LIMIT_CUSTOMER:5}
       at-once: ${HOLDROW_LIMIT_CUSTOMER_AT_ONCE:40}
+  line:
+    # At least 32 characters, the same for all instances. Signs the passes of waiting rooms.
+    secret: ${HOLDROW_PASS_SECRET:}
+    pass-lifetime: 5m
+    interval: 1s
   payments:
     url: ${HOLDROW_PAYMENTS:http://localhost:8070}
     # At least 32 characters. The provider signs its callbacks with it.

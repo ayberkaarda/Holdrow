@@ -3,6 +3,7 @@ package dev.holdrow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -33,21 +34,37 @@ class RateLimitTest {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    MeterRegistry metrics;
+
     /** After failures the service counts alone for a moment, and Redis begins anew after that. */
     @BeforeEach
     void redisCounts() {
         await().until(() -> {
             Infrastructure.Redis.command("flushall");
-            request("10.0.0.1", "");
-            return Infrastructure.Redis.command("dbsize").equals("1");
+            double before = withoutRedis();
+            // One answer is not enough: after an outage only two questions are allowed until both are answered.
+            for (int i = 0; i < 10; i++) {
+                request("10.0.0.1", "");
+            }
+            return withoutRedis() == before
+                    && Infrastructure.Redis.command("dbsize").equals("1");
         });
+    }
+
+    private double withoutRedis() {
+        return metrics.get("holdrow.without.redis").counter().count();
     }
 
     @Test
     void eachCustomerHasALimitWhereverTheyAre() throws Exception {
         String anna = TestIssuer.token("anna limited", "");
         assertThat(allowed(answers(40, i -> request("10.1.0." + i, anna)))).isBetween(20, 25);
+        // One is allowed again each second, so the next one is not always refused.
         MockHttpServletResponse refused = request("10.1.1.1", anna);
+        for (int i = 0; i < 5 && refused.getStatus() == 200; i++) {
+            refused = request("10.1.1.1", anna);
+        }
         assertThat(refused.getStatus()).isEqualTo(429);
         assertThat(refused.getContentAsString()).contains("\"rate_limited\"");
         assertThat(Integer.parseInt(refused.getHeader("Retry-After"))).isBetween(1, 21);
@@ -101,6 +118,25 @@ class RateLimitTest {
             return mvc.perform(callback).andReturn().getResponse();
         });
         assertThat(answers).containsOnly(401);
+    }
+
+    /** Checking a token costs time, also where none is needed. */
+    @Test
+    void tokensThatAreMadeUpAreLimitedEverywhere() throws Exception {
+        for (String path : List.of("/v1/payment-callbacks", "/actuator/health")) {
+            String address = path.startsWith("/v1") ? "10.5.0.1" : "10.5.0.2";
+            assertThat(allowed(answers(
+                            100,
+                            i -> mvc.perform(MockMvcRequestBuilders.post(path)
+                                            .header("Authorization", "Bearer made.up.token")
+                                            .with(sent -> {
+                                                sent.setRemoteAddr(address);
+                                                return sent;
+                                            }))
+                                    .andReturn()
+                                    .getResponse())))
+                    .isBetween(60, 70);
+        }
     }
 
     private interface Attempt {

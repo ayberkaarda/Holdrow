@@ -84,6 +84,8 @@ class SecurityConfiguration {
                         .authenticated()
                         .requestMatchers("/v1/holds/**", "/v1/events/*/holds", "/v1/events/*/holds/**")
                         .authenticated()
+                        .requestMatchers("/v1/events/*/line", "/v1/events/*/line/**")
+                        .authenticated()
                         .requestMatchers(HttpMethod.GET, "/v1/events", "/v1/events/**")
                         .permitAll()
                         .anyRequest()

@@ -58,3 +58,18 @@ expect "the provider knows about it" '"status":"REFUNDED"' \
 hold=$(call "$ben" GET "/v1/events/$event/holds/mine" | sed 's/^{"id":"\([^"]*\)".*/\1/')
 call "$ben" DELETE "/v1/holds/$hold"
 expect "nothing is left behind" '"held":[]' "$(curl -fsS "$API/v1/events/$event/availability")"
+event=$(printf '%s' "$events" | sed 's/.*"id":"\([^"]*\)","name":"Tevren, second night".*/\1/')
+expect "the second night needs a pass" '"code":"pass_required"' \
+  "$(call "$anna" POST "/v1/events/$event/holds" '{"seats":["G12"]}')"
+expect "Anna joins the line" '"perMinute":40' "$(call "$anna" POST "/v1/events/$event/line")"
+for _ in $(seq 40); do
+  place=$(call "$anna" GET "/v1/events/$event/line/mine")
+  case "$place" in *'"state":"ADMITTED"'*) break ;; esac
+  sleep 0.5
+done
+expect "Anna goes in" '"state":"ADMITTED"' "$place"
+pass=$(printf '%s' "$place" | sed 's/.*"pass":"\([^"]*\)".*/\1/')
+held=$(curl -sS "$API/v1/events/$event/holds" -H "Authorization: Bearer $anna" -H "Holdrow-Pass: $pass" \
+  -H 'Content-Type: application/json' -d '{"seats":["G12"]}')
+expect "with the pass Anna holds a seat" '"state":"ACTIVE"' "$held"
+call "$anna" DELETE "/v1/holds/$(printf '%s' "$held" | sed 's/^{"id":"\([^"]*\)".*/\1/')"

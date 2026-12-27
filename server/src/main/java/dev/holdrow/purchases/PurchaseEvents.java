@@ -82,7 +82,12 @@ public class PurchaseEvents {
             do {
                 published = transaction.execute(status -> publishBatch());
             } while (published == BATCH);
-        } catch (DataAccessException | TransactionException | KafkaException | CompletionException e) {
+        } catch (DataAccessException
+                | TransactionException
+                | KafkaException
+                // From the client itself, for example if the service is stopping.
+                | org.apache.kafka.common.KafkaException
+                | CompletionException e) {
             LOG.warn("Could not publish what became of purchases, will try again: {}", e.getMessage());
         }
     }

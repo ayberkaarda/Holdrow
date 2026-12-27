@@ -114,6 +114,7 @@ services:
       HOLDROW_REDIS: redis://redis:6379
       HOLDROW_HOLD_STRATEGY: ${HOLDROW_HOLD_STRATEGY:-optimistic}
       HOLDROW_PAYMENTS_SECRET: ${HOLDROW_PAYMENTS_SECRET:-payments-change-me-0123456789abcdef}
+      HOLDROW_PASS_SECRET: ${HOLDROW_PASS_SECRET:-passes-change-me-0123456789abcdef}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     ports:
       - "127.0.0.1:${HOLDROW_PORT:-8080}:8080"
