@@ -1,10 +1,6 @@
 package dev.holdrow.holds;
 
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
+import dev.holdrow.redis.OptionalRedis;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collection;
@@ -12,12 +8,6 @@ import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
@@ -30,8 +20,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class RedisHolds implements HoldStrategy {
-
-    private static final Logger LOG = LoggerFactory.getLogger(RedisHolds.class);
 
     /**
      * How long a claim lasts, whether it led to a hold or found that somebody has the seat. After that the next customer
@@ -64,30 +52,12 @@ class RedisHolds implements HoldStrategy {
             return mine
             """, Long.class);
 
-    private final StringRedisTemplate redis;
+    private final OptionalRedis redis;
     private final OptimisticHolds database;
-    private final Counter without;
-    private final AtomicBoolean isConnecting = new AtomicBoolean();
-    private volatile boolean isConnected;
-    private final CircuitBreaker breaker = CircuitBreaker.of(
-            "redis",
-            CircuitBreakerConfig.custom()
-                    .slidingWindowSize(20)
-                    .minimumNumberOfCalls(5)
-                    .failureRateThreshold(50)
-                    // An answer that takes so long saves nobody any time.
-                    .slowCallDurationThreshold(Duration.ofMillis(100))
-                    .slowCallRateThreshold(50)
-                    .waitDurationInOpenState(Duration.ofSeconds(1))
-                    .permittedNumberOfCallsInHalfOpenState(2)
-                    .build());
 
-    RedisHolds(StringRedisTemplate redis, OptimisticHolds database, MeterRegistry metrics) {
+    RedisHolds(OptionalRedis redis, OptimisticHolds database) {
         this.redis = redis;
         this.database = database;
-        this.without = Counter.builder("holdrow.holds.without.redis")
-                .description("Questions that Redis did not answer, so the database had to do without")
-                .register(metrics);
     }
 
     @Override
@@ -97,10 +67,11 @@ class RedisHolds implements HoldStrategy {
         String attempt = UUID.randomUUID().toString();
         List<String> names = List.copyOf(seats);
         List<String> keys = keys(event, names);
-        String positions =
-                ask(() -> redis.execute(CLAIM, keys, owner, attempt, String.valueOf(BELIEVED.toMillis())), "");
+        String positions = redis.ask(
+                        template -> template.execute(CLAIM, keys, owner, attempt, String.valueOf(BELIEVED.toMillis())))
+                .orElse("");
         SortedSet<String> taken = new TreeSet<>();
-        if (positions != null && !positions.isEmpty()) {
+        if (!positions.isEmpty()) {
             for (String position : positions.split(",", -1)) {
                 taken.add(names.get(Integer.parseInt(position) - 1));
             }
@@ -119,32 +90,11 @@ class RedisHolds implements HoldStrategy {
     /** If Redis does not hear this, others have to wait until the claim is over. */
     @Override
     public void givenBack(UUID event, Collection<String> seats) {
-        ask(() -> redis.delete(keys(event, List.copyOf(seats))), 0L);
+        redis.ask(template -> template.delete(keys(event, List.copyOf(seats))));
     }
 
     private void giveBack(UUID event, List<String> seats, String claim) {
-        ask(() -> redis.execute(GIVE_BACK, keys(event, seats), claim), 0L);
-    }
-
-    private <T> T ask(Supplier<T> question, T otherwise) {
-        // The first connection is made by one caller while all others wait in line, each for a timeout of its own.
-        if (!isConnected && !isConnecting.compareAndSet(false, true)) {
-            without.increment();
-            return otherwise;
-        }
-        try {
-            T answer = breaker.executeSupplier(question);
-            isConnected = true;
-            return answer;
-        } catch (DataAccessException e) {
-            LOG.warn("Redis did not answer, going on without it: {}", e.getMessage());
-        } catch (CallNotPermittedException e) {
-            LOG.debug("Not asking Redis for a moment");
-        } finally {
-            isConnecting.set(false);
-        }
-        without.increment();
-        return otherwise;
+        redis.ask(template -> template.execute(GIVE_BACK, keys(event, seats), claim));
     }
 
     /** The braces keep all seats of an event on one node of a cluster, because one script needs them together. */
