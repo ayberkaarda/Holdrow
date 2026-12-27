@@ -4,11 +4,13 @@ import dev.holdrow.domain.SaleWindow;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Something that people buy seats for.
  *
  * @param saleState when this was read
+ * @param admittedPerMinute how many people go in from the waiting room every minute, or null if there is no waiting room
  */
 public record Event(
         UUID id,
@@ -22,6 +24,7 @@ public record Event(
         int seatsPerCustomer,
         int holdSeconds,
         String currency,
+        @Nullable Integer admittedPerMinute,
         List<Category> categories) {
 
     /**

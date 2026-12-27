@@ -30,8 +30,9 @@ public class Catalog {
 
     /** One query: another one for each row would need a second connection, and many requests could block each other. */
     private static final String EVENT = """
-            select e.*, v.name as venue_name, v.city, statement_timestamp() as now, c.categories, c.amounts
+            select e.*, v.name as venue_name, v.city, statement_timestamp() as now, r.per_minute, c.categories, c.amounts
               from event e join venue v on v.id = e.venue_id
+              left join waiting_room r on r.event_id = e.id
              cross join lateral (select array_agg(name order by position) as categories,
                                         array_agg(amount_minor order by position) as amounts
                                    from price_category where event_id = e.id) c
@@ -127,6 +128,13 @@ public class Catalog {
                 .param("currency", request.currency())
                 .query(UUID.class)
                 .single();
+        if (request.admittedPerMinute() != null) {
+            jdbc.sql("insert into waiting_room (event_id, per_minute, next_at) values (:event, :people, :opens)")
+                    .param("event", id)
+                    .param("people", request.admittedPerMinute())
+                    .param("opens", time(request.saleOpensAt()))
+                    .update();
+        }
         int position = 0;
         for (NewCategory category : request.categories()) {
             jdbc.sql("""
@@ -202,6 +210,7 @@ public class Catalog {
                 rs.getInt("seats_per_customer"),
                 rs.getInt("hold_seconds"),
                 rs.getString("currency"),
+                rs.getObject("per_minute", Integer.class),
                 categories(rs));
     }
 
