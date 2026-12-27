@@ -4,6 +4,8 @@ import dev.holdrow.domain.Backoff;
 import dev.holdrow.domain.PaymentStatus;
 import dev.holdrow.payments.PaymentProvider;
 import dev.holdrow.purchases.PurchaseStore.Task;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.UUID;
@@ -38,16 +40,22 @@ public class CheckoutWorker {
     private final PurchaseService service;
     private final PaymentProvider provider;
     private final CheckoutProperties properties;
+    private final ObservationRegistry observations;
     private final Backoff backoff;
     private final Semaphore free;
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     CheckoutWorker(
-            PurchaseStore purchases, PurchaseService service, PaymentProvider provider, CheckoutProperties properties) {
+            PurchaseStore purchases,
+            PurchaseService service,
+            PaymentProvider provider,
+            CheckoutProperties properties,
+            ObservationRegistry observations) {
         this.purchases = purchases;
         this.service = service;
         this.provider = provider;
         this.properties = properties;
+        this.observations = observations;
         this.backoff = new Backoff(properties.firstRetry(), properties.longestRetry());
         this.free = new Semaphore(properties.parallel());
     }
@@ -82,7 +90,13 @@ public class CheckoutWorker {
                 for (Task task : tasks) {
                     threads.execute(() -> {
                         try {
-                            step(task);
+                            // A trace of its own: the request that began the purchase may be over for days.
+                            Observation.createNotStarted("holdrow.checkout.step", observations)
+                                    .lowCardinalityKeyValue(
+                                            "state", task.state().name())
+                                    .highCardinalityKeyValue(
+                                            "purchase", task.id().toString())
+                                    .observe(() -> step(task));
                         } finally {
                             free.release();
                         }

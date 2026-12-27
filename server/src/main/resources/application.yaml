@@ -81,6 +81,8 @@ holdrow:
     longest-retry: 30s
   events:
     interval: 500ms
+  backlog:
+    interval: 10s
   holds:
     # pessimistic, optimistic or redis, see docs/adr/0002.
     strategy: ${HOLDROW_HOLD_STRATEGY:optimistic}
@@ -116,6 +118,29 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        holdrow.checkout.step: true
+  observations:
+    enable:
+      # Several of them every second, and most find nothing to do.
+      tasks.scheduled: false
+  tracing:
+    sampling:
+      probability: ${HOLDROW_TRACE_SAMPLING:1.0}
+    export:
+      enabled: ${HOLDROW_TELEMETRY:false}
+  otlp:
+    metrics:
+      export:
+        enabled: ${HOLDROW_TELEMETRY:false}
+        url: ${HOLDROW_OTLP:http://localhost:4318}/v1/metrics
+        step: 15s
+  opentelemetry:
+    resource-attributes:
+      service.name: holdrow
+    tracing:
+      export:
+        otlp:
+          endpoint: ${HOLDROW_OTLP:http://localhost:4318}/v1/traces
 
 springdoc:
   swagger-ui:
