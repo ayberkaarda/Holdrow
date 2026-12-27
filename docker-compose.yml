@@ -158,6 +158,8 @@ services:
     environment:
       API: http://server:8080
       SANDBOX: http://sandbox:8070
+      ZONE: ${HOLDROW_ZONE:-Europe/Berlin}
+      PROXIES: ${HOLDROW_PROXIES:-0}
     ports:
       - "127.0.0.1:${HOLDROW_WEB_PORT:-3000}:3000"
     depends_on:
