@@ -1,0 +1,26 @@
+# Compares the hold strategies on a machine that does nothing else. The table is in the summary of the run.
+name: Strategies
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["load/**"]
+permissions:
+  contents: read
+concurrency:
+  group: strategies-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare
+        run: |
+          set -o pipefail
+          ROUNDS=6 load/compare.sh | tee comparison.txt
+          { lscpu | grep -E '^(CPU\(s\)|Model name)'; echo; grep -E '^(\||seats)' comparison.txt; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '^seats still held: 0$' comparison.txt
+      - name: Errors
+        if: failure()
+        run: cat load/errors.log

@@ -1,0 +1,34 @@
+# Comparison of the hold strategies
+
+Three ways to hold seats are built in, and `HOLDROW_HOLD_STRATEGY` chooses one. [ADR-0002](adr/0002-hold-strategies.md) explains how they work. This page says how fast they are and why `optimistic` is the default.
+
+## Result
+
+| Contention | Strategy | Held/s | Refused/s | Conflicts | Held: p50 / p95 / p99 ms | Refused: p50 / p95 / p99 ms | Failed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| low | pessimistic | 390 | 18 | 4.6 % | 88.0 / 250.3 / 363.9 | 80.8 / 235.6 / 319.4 | 0 |
+| low | optimistic | 498 | 28 | 5.3 % | 63.0 / 191.5 / 292.6 | 52.8 / 205.8 / 314.6 | 0 |
+| low | redis | 498 | 32 | 6.0 % | 81.3 / 190.2 / 275.4 | 61.2 / 159.1 / 223.6 | 0 |
+| high | pessimistic | 70 | 904 | 92.8 % | 45.9 / 136.7 / 205.8 | 36.9 / 121.1 / 185.1 | 0 |
+| high | optimistic | 90 | 1354 | 93.8 % | 21.7 / 68.2 / 112.3 | 11.1 / 55.7 / 95.6 | 0 |
+| high | redis | 94 | 1444 | 93.8 % | 14.9 / 56.5 / 78.8 | 9.2 / 38.0 / 57.5 | 0 |
+
+- **Row locks are the slowest in both cases.** Most requests in a rush are refused, and with row locks each of them adds a hold, waits for the lock and rolls everything back. The other two refuse without a transaction.
+- **Redis helps the slow end when everybody wants the same seats.** The p99 of refusals falls from 96 to 58 ms. With little contention it adds a round trip for everybody, and the median of a hold is higher than without it.
+- **`optimistic` is the default.** It gets most of the gain without another system to run. Redis can also refuse a free seat for up to three seconds if it did not hear that the seat was given back. Whoever expects a long rush for a few seats can switch.
+
+## How it was measured
+
+- 100 customers in a closed loop: hold two random seats, keep them for 50 ms, give them back. After a refusal they wait 50 ms, too. Low contention is 5,000 seats of ten events, high contention is 20 seats of one event.
+- The median of six rounds of 12 seconds. The strategies take turns, and each has a server of its own that is warmed up before.
+- Everything ran on one GitHub runner on 27 December 2026: k6, three servers, PostgreSQL, Redis and Kafka. They share its processors, so the numbers compare the strategies and do not say what a real installation can do.
+- The first round was up to 40 % slower than the later ones, because the programs were not completely warm. The median leaves it out.
+- After all rounds no seat was still held.
+
+## Repeat it
+
+```sh
+load/compare.sh
+```
+
+It needs Docker and builds its own stack. A busy computer gives useless numbers: on one, the same strategy differed by a factor of four between rounds. The workflow `Strategies` runs it on a GitHub runner and puts the table into its summary.

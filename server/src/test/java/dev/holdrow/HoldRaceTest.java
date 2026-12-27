@@ -22,9 +22,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.TestPropertySource;
 
 /** Many customers at the same moment. */
 @IntegrationTest
+@TestPropertySource(properties = "holdrow.holds.strategy=pessimistic")
 class HoldRaceTest {
 
     @Autowired
@@ -152,20 +154,24 @@ class HoldRaceTest {
         Client anna = api.customer();
         String hold = anna.hold(event, "A2").expect(201).text("id");
         Client ben = api.customer();
-        JdbcClient admin = Infrastructure.admin();
         try (Connection connection = Infrastructure.connection();
                 Statement statement = connection.createStatement();
                 ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
             connection.setAutoCommit(false);
             statement.execute("select from event_seat where event_id = '" + event + "' and seat_id = 'A1' for update");
             Future<Response> answer = threads.submit(() -> ben.hold(event, "A1", "A2"));
-            await().until(() -> admin.sql("select count(*) from pg_locks where not granted")
-                            .query(Integer.class)
-                            .single()
-                    > 0);
+            awaitSomebodyWaiting();
             anna.delete("/v1/holds/" + hold).expect(204);
             connection.rollback();
             answer.get().expect(201);
         }
+    }
+
+    static void awaitSomebodyWaiting() {
+        JdbcClient admin = Infrastructure.admin();
+        await().until(() -> admin.sql("select count(*) from pg_locks where not granted")
+                        .query(Integer.class)
+                        .single()
+                > 0);
     }
 }

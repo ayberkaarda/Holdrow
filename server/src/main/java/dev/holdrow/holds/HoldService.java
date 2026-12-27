@@ -68,20 +68,24 @@ class HoldService {
                     "too_many_seats",
                     "Each customer can have %d seats for this event.".formatted(event.seatsPerCustomer()));
         }
-        List<String> unknown = stock.unknown(eventId, selection.seats());
-        if (!unknown.isEmpty()) {
-            throw new ApiException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "unknown_seats",
-                    "Not on sale for this event: " + String.join(", ", unknown) + ".",
-                    Map.of("seats", unknown));
-        }
+        HoldStrategy.Attempt attempt = strategy.begin(customer, eventId, selection.seats());
         Result result;
         try {
-            result = transaction.execute(status -> hold(customer, event, selection));
-        } catch (SeatsTaken e) {
-            taken.increment();
+            if (attempt.taken().isEmpty()) {
+                requireOnSale(event, selection);
+                result = transaction.execute(status -> hold(customer, event, selection, attempt));
+            } else {
+                result = refuse(customer, event, selection, attempt.taken());
+            }
+        } catch (RuntimeException e) {
+            attempt.failed();
+            if (e instanceof SeatsTaken) {
+                taken.increment();
+            }
             throw e;
+        }
+        if (!result.isNew()) {
+            attempt.failed();
         }
         if (result.isNew()) {
             held.increment();
@@ -89,7 +93,35 @@ class HoldService {
         return result;
     }
 
-    private Result hold(String customer, Event event, SeatSelection selection) {
+    private void requireOnSale(Event event, SeatSelection selection) {
+        List<String> unknown = stock.unknown(event.id(), selection.seats());
+        if (!unknown.isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "unknown_seats",
+                    "Not on sale for this event: " + String.join(", ", unknown) + ".",
+                    Map.of("seats", unknown));
+        }
+    }
+
+    /**
+     * The seats are taken, but maybe by the same customer, whose first answer was lost. In a rush most requests end here,
+     * so this asks the database as little as possible.
+     */
+    private Result refuse(String customer, Event event, SeatSelection selection, SortedSet<String> seats) {
+        Optional<Hold> active = holds.active(customer, event.id());
+        if (active.isEmpty()) {
+            throw notOpen(event, holds.now()).orElseGet(() -> new SeatsTaken(seats));
+        }
+        return new Result(same(active, selection).orElseThrow(HoldService::holdExists), false);
+    }
+
+    private static ApiException holdExists() {
+        return new ApiException(
+                HttpStatus.CONFLICT, "hold_exists", "You hold other seats for this event. Release them first.");
+    }
+
+    private Result hold(String customer, Event event, SeatSelection selection, HoldStrategy.Attempt seats) {
         Instant now = holds.now();
         Optional<ApiException> notOpen = notOpen(event, now);
         if (notOpen.isPresent()) {
@@ -100,22 +132,27 @@ class HoldService {
         for (int attempt = 1; ; attempt++) {
             Optional<UUID> added = holds.add(event.id(), customer, selection.seats(), until);
             if (added.isPresent()) {
-                return new Result(take(customer, event, selection, added.get(), until), true);
+                return new Result(take(customer, event, selection, added.get(), until, seats), true);
             }
             Optional<Hold> same = sameAsBefore(customer, event, selection);
             if (same.isPresent()) {
                 return new Result(same.get(), false);
             }
             if (attempt == 2 || holds.active(customer, event.id()).isPresent()) {
-                throw new ApiException(
-                        HttpStatus.CONFLICT, "hold_exists", "You hold other seats for this event. Release them first.");
+                throw holdExists();
             }
             // The hold that was in the way has just ended.
         }
     }
 
-    private Hold take(String customer, Event event, SeatSelection selection, UUID hold, Instant until) {
-        SortedSet<String> others = strategy.take(new HoldStrategy.Claim(event.id(), hold, selection.seats(), until));
+    private Hold take(
+            String customer,
+            Event event,
+            SeatSelection selection,
+            UUID hold,
+            Instant until,
+            HoldStrategy.Attempt seats) {
+        SortedSet<String> others = seats.take(new HoldStrategy.Claim(event.id(), hold, selection.seats(), until));
         if (!others.isEmpty()) {
             throw new SeatsTaken(others);
         }
@@ -132,9 +169,12 @@ class HoldService {
         };
     }
 
-    /** Asking again for the same seats is a repetition. Asking for others needs the first hold to be released. */
     private Optional<Hold> sameAsBefore(String customer, Event event, SeatSelection selection) {
-        Optional<Hold> active = holds.active(customer, event.id());
+        return same(holds.active(customer, event.id()), selection);
+    }
+
+    /** Asking again for the same seats is a repetition. Asking for others needs the first hold to be released. */
+    private static Optional<Hold> same(Optional<Hold> active, SeatSelection selection) {
         if (active.filter(hold -> !hold.expiresAt().isAfter(hold.now())).isPresent()) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -157,7 +197,7 @@ class HoldService {
 
     /** Makes the seats available again. Releasing something that has ended changes nothing. */
     void release(String customer, UUID hold) {
-        find(customer, hold);
+        Hold known = find(customer, hold);
         Boolean ended = transaction.execute(status -> {
             boolean first = holds.release(hold);
             if (first) {
@@ -171,6 +211,9 @@ class HoldService {
         }
         if (Boolean.TRUE.equals(ended)) {
             released.increment();
+            strategy.givenBack(
+                    known.eventId(),
+                    known.seats().stream().map(Hold.HeldSeat::id).toList());
         }
     }
 }
