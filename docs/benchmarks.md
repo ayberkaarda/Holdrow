@@ -26,7 +26,7 @@ Two runs on 27 December 2026. Times in milliseconds as p50 / p95 / p99, only of 
 What this shows:
 
 - **No seat was sold twice and none was left over**, in any run.
-- **Without a waiting room, one small machine is too slow for this rush.** Some people waited more than ten seconds for an answer, and up to 1 % of the requests were refused because the database had no free connection. Nothing was lost: who tried again got an answer.
+- **Without a waiting room, one small machine is too slow for this rush.** Some people waited more than ten seconds for an answer, and about 1 % of the requests in the worse run were refused because the database had no free connection. Nothing was lost: who tried again got an answer.
 - **The waiting room makes buying calmer.** A third of the attempts were needed, and whoever was let in had their tickets in about half the time. The price is that the last people in line hear after more than a minute and a half that everything is sold.
 
 What it does not show: how fast the service is on a machine of its own. The 5,000 customers, the service, PostgreSQL, Redis, Kafka and the payment provider shared four processors, and the times include waiting for a processor.
@@ -55,7 +55,7 @@ The test fails if a single ticket is made invalid by hand, and if too few purcha
 ## Doing it again
 
 ```sh
-load/rush.sh        # starts and removes its own stack; needs about 8 GB of memory for Docker
+load/rush.sh        # starts and removes its own stack; the customers alone need 3 GB of memory
 docker compose up -d --build --wait server && docker compose run --rm seed
 load/failures.sh    # HOLDROW_HOLD_STRATEGY=redis for the strategy that needs Redis
 load/compare.sh     # the three strategies
