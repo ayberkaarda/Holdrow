@@ -123,6 +123,8 @@ management:
     enable:
       # Several of them every second, and most find nothing to do.
       tasks.scheduled: false
+      # Traces of their own that say nothing but that there are filters.
+      spring.security: false
   tracing:
     sampling:
       probability: ${HOLDROW_TRACE_SAMPLING:1.0}
