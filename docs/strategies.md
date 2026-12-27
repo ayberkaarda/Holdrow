@@ -22,7 +22,7 @@ Three ways to hold seats are built in, and `HOLDROW_HOLD_STRATEGY` chooses one. 
 - 100 customers in a closed loop: hold two random seats, keep them for 50 ms, give them back. After a refusal they wait 50 ms, too. Low contention is 5,000 seats of ten events, high contention is 20 seats of one event.
 - The median of six rounds of 12 seconds. The strategies take turns, and each has a server of its own that is warmed up before.
 - Everything ran on one GitHub runner on 27 December 2026: k6, three servers, PostgreSQL, Redis and Kafka. They share its processors, so the numbers compare the strategies and do not say what a real installation can do.
-- The first round was up to 40 % slower than the later ones, because the programs were not completely warm. The median leaves it out.
+- The first round was about 30 % slower than the later ones, because the programs were not completely warm. The median leaves it out.
 - After all rounds no seat was still held.
 
 ## Repeat it
